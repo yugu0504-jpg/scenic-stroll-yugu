@@ -21,6 +21,8 @@ export interface Walk {
   total: number;
   done: number;
   finished: boolean;
+  /** When the walk started (ms): pins collected before this were visited on an earlier walk. */
+  startedAt: number;
 }
 
 interface LocationCtx {
@@ -157,7 +159,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     setAccuracy(null);
     setPosition(here);
     setHeading(path.length > 1 ? bearing(path[0], path[1]) : null);
-    setWalk({ kind: isRoute ? 'route' : 'tour', path, total, done: 0, finished: false });
+    setWalk({ kind: isRoute ? 'route' : 'tour', path, total, done: 0, finished: false, startedAt: Date.now() });
     checkPins(here);
     setDemoWalking(true);
     demoTimer.current = window.setInterval(() => {
