@@ -12,7 +12,7 @@ Scenic-Stroll/scenic-stroll and in this repository's history).
 | Screen | What it shows |
 |---|---|
 | Join | Reading as primary / secondary / university / public; under-18 safety mode; location consent |
-| Map | Search a place (OpenStreetMap / Photon) and get a walking route (OSRM foot) that lists the knowledge pins on the way; Lands Department map of Central, 26 pins, category filters, GPS collection within each pin's radius (30–50 m), **Demo walk** and "Demo: I'm here" for judges who are not in Central |
+| Map | Search a place (Lands Department Location Search API) and get a walking route (Lands Department 3D Pedestrian Route Search: shortest or step-free, direct or via nearby pins) that lists the knowledge pins on the way; OpenStreetMap (Photon, OSRM) is the fallback if the Lands Department services do not answer; Lands Department map of Central, 26 pins, category filters, GPS collection within each pin's radius (30–50 m), **Demo walk** and "Demo: I'm here" for judges who are not in Central |
 | Collection | To finish / Finished / All pins |
 | Story | Child, teen and adult versions, sources, labels (expert summary / AI-written for review / sample) |
 | Quick check | 1–2 questions; pass → badge + points; retry with no penalty |

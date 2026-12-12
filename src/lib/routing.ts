@@ -1,5 +1,8 @@
-// Place search and walking routes from public OpenStreetMap services, called from the browser.
+// Place search and walking routes, called straight from the browser.
+// Primary: Lands Department services on CSDI (Location Search API, 3D Pedestrian Route Search API).
+// Fallback when those fail: public OpenStreetMap services (Photon search, OSRM foot routing).
 // Fair use only: a search runs when the person stops typing, never on every keystroke.
+import proj4 from 'proj4';
 import { PINS, type Pin } from '../data';
 import { distanceM, type LatLng } from './geo';
 
@@ -11,7 +14,63 @@ export interface Place extends LatLng {
 
 const HK_BBOX = '113.82,22.15,114.45,22.56';
 
-/** Pins whose title matches, then places from Photon (komoot), limited to Hong Kong. */
+// Hong Kong 1980 Grid (EPSG:2326), as published at epsg.io/2326; the Location Search API answers in this grid.
+const HK1980 =
+  '+proj=tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,-0.067753,2.243648,1.158828,-1.094246 +units=m +no_defs';
+export function hk1980ToWgs84(x: number, y: number): LatLng {
+  const [lng, lat] = proj4(HK1980, 'EPSG:4326', [x, y]);
+  return { lat, lng };
+}
+
+/** Places from the Lands Department Location Search API (addresses, buildings, places, facilities). */
+async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
+  const res = await fetch(`https://www.map.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`);
+  if (!res.ok) throw new Error(`Location search answered ${res.status}`);
+  const j = (await res.json()) as { nameEN?: string; addressEN?: string; districtEN?: string; nameZH?: string; x: number; y: number }[];
+  const needle = q.trim().toLowerCase();
+  const places = j
+    .map((r) => {
+      const ll = hk1980ToWgs84(r.x, r.y);
+      const name = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
+      return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), ...ll };
+    })
+    // The service also lists facilities inside places (defibrillators, lockers…): rank names that start with
+    // the search words first, then other matches, then those facility entries, nearest first within each group.
+    .map((p) => {
+      const n = p.name.toLowerCase();
+      const facility = / - /.test(p.name) && !n.startsWith(needle);
+      const rank = n.startsWith(needle) ? 0 : n.includes(needle) ? 1 : facility ? 3 : 2;
+      return { p, rank, d: distanceM(near, p) };
+    })
+    .sort((a, b) => a.rank - b.rank || a.d - b.d)
+    .map((x) => x.p);
+  // One result per name and spot.
+  const out: Place[] = [];
+  for (const p of places) if (!out.some((o) => o.name === p.name && distanceM(o, p) < 80)) out.push(p);
+  return out.slice(0, 8);
+}
+
+/** Fallback search: Photon (komoot), limited to Hong Kong. */
+async function photonSearch(q: string, near: LatLng): Promise<Place[]> {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&bbox=${HK_BBOX}&lat=${near.lat}&lon=${near.lng}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Photon answered ${res.status}`);
+  const j = (await res.json()) as {
+    features: { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> }[];
+  };
+  return j.features.map((f) => {
+    const p = f.properties;
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+    return {
+      name: p.name || street || 'Unnamed place',
+      sub: [p.name ? street : '', p.district || p.locality || p.city].filter(Boolean).join(', '),
+      lat: f.geometry.coordinates[1],
+      lng: f.geometry.coordinates[0],
+    };
+  });
+}
+
+/** Pins whose title matches, then places from the Lands Department (or Photon if that fails). */
 export async function searchPlaces(q: string, near: LatLng): Promise<Place[]> {
   const needle = q.trim().toLowerCase();
   const local: Place[] = PINS.filter((p) => p.title.toLowerCase().includes(needle))
@@ -19,25 +78,13 @@ export async function searchPlaces(q: string, near: LatLng): Promise<Place[]> {
     .map((p) => ({ name: p.title, sub: `Knowledge pin · ${p.category}`, lat: p.lat, lng: p.lng, pinId: p.id }));
   let remote: Place[] = [];
   try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&bbox=${HK_BBOX}&lat=${near.lat}&lon=${near.lng}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const j = (await res.json()) as {
-        features: { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> }[];
-      };
-      remote = j.features.map((f) => {
-        const p = f.properties;
-        const street = [p.housenumber, p.street].filter(Boolean).join(' ');
-        return {
-          name: p.name || street || 'Unnamed place',
-          sub: [p.name ? street : '', p.district || p.locality || p.city].filter(Boolean).join(', '),
-          lat: f.geometry.coordinates[1],
-          lng: f.geometry.coordinates[0],
-        };
-      });
-    }
+    remote = await landsdSearch(q, near);
   } catch {
-    /* offline or busy: pins still match */
+    try {
+      remote = await photonSearch(q, near);
+    } catch {
+      /* offline or busy: pins still match */
+    }
   }
   // Drop remote places sitting on top of a pin already listed.
   remote = remote.filter((r) => !local.some((l) => distanceM(l, r) < 40));
@@ -59,7 +106,13 @@ export interface Route {
   pinsDetour: number[];
   /** Pins the route was asked to pass through, in order (empty for the fastest route). */
   viaPins: number[];
+  /** Where the route came from: the Lands Department 3D Pedestrian Network, or OpenStreetMap as a fallback. */
+  source: 'landsd' | 'osm';
 }
+
+/** Route types of the Lands Department pedestrian route service (from its retrieveTravelModes list). */
+export type RouteMode = 'shortest' | 'stepfree';
+const TRAVEL_MODE: Record<RouteMode, number> = { shortest: 1, stepfree: 2 };
 
 function stepText(s: { maneuver: { type: string; modifier?: string }; name: string }): string {
   const road = s.name ? ` onto ${s.name}` : '';
@@ -109,8 +162,54 @@ export function pinsOffRoute(coords: [number, number][], pins: Pin[] = PINS): nu
   return pins.filter((p) => { const d = distanceToLine(p, coords); return d > p.radius && d <= 60; }).map((p) => p.id);
 }
 
-/** A walking route from OSRM's public foot profile (routing.openstreetmap.de), optionally through pins in order. */
-export async function walkingRoute(from: LatLng, to: LatLng, via: Pin[] = []): Promise<Route> {
+/** A walking route, optionally through pins in order: Lands Department first, OpenStreetMap if that fails. */
+export async function walkingRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[] = [], mode: RouteMode = 'shortest'): Promise<Route> {
+  try {
+    return await landsdRoute(from, to, via, mode);
+  } catch (e) {
+    // Step-free routes need the Lands Department network; OpenStreetMap has no equivalent here.
+    if (mode === 'stepfree') throw e;
+    return osrmRoute(from, to, via);
+  }
+}
+
+/** Lands Department 3D Pedestrian Route Search (CSDI). Includes footbridges, subways and MTR concourses. */
+async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[], mode: RouteMode): Promise<Route> {
+  const stop = (p: LatLng, name: string) => ({
+    attributes: { Name: name },
+    geometry: { spatialReference: { latestWkid: 4326 }, x: p.lng, y: p.lat, z: 0 },
+  });
+  const nameOf = (p: Place | LatLng, fallback: string) => ('name' in p && p.name ? p.name : fallback);
+  const stops = { features: [stop(from, nameOf(from, 'Start')), ...via.map((p) => stop(p, p.title)), stop(to, nameOf(to, 'Destination'))] };
+  const url =
+    'https://mapapi.hkmapservice.gov.hk/PedRoute/NAServer/route/solve?stops=' +
+    encodeURIComponent(JSON.stringify(stops)) +
+    `&travelMode=${TRAVEL_MODE[mode]}&directionsLanguage=en&outSR=4326&f=json&returnZ=true&directionStyleName=NA%20Campus`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Pedestrian route service answered ${res.status}`);
+  const j = (await res.json()) as {
+    error?: unknown;
+    routes?: { features: { geometry: { paths: number[][][] } }[] };
+    directions?: { summary: { totalLength: number; totalTime: number }; features: { attributes: { text: string; length: number } }[] }[];
+  };
+  const feat = j.routes?.features?.[0];
+  const dir = j.directions?.[0];
+  if (j.error || !feat || !dir) throw new Error('No pedestrian route found');
+  const coords = feat.geometry.paths.flat().map((pt) => [pt[0], pt[1]] as [number, number]);
+  return {
+    distance: dir.summary.totalLength, // metres
+    duration: dir.summary.totalTime * 60, // the service gives minutes
+    coords,
+    steps: dir.features.map((f) => ({ text: f.attributes.text, distance: f.attributes.length })),
+    pinsAlong: pinsNear(coords),
+    pinsDetour: pinsOffRoute(coords),
+    viaPins: via.map((p) => p.id),
+    source: 'landsd',
+  };
+}
+
+/** Fallback: OSRM's public foot profile (routing.openstreetmap.de). */
+async function osrmRoute(from: LatLng, to: LatLng, via: Pin[]): Promise<Route> {
   const points = [from, ...via, to].map((p) => `${p.lng},${p.lat}`).join(';');
   const url = `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${points}?overview=full&geometries=geojson&steps=true`;
   const res = await fetch(url);
@@ -143,6 +242,7 @@ export async function walkingRoute(from: LatLng, to: LatLng, via: Pin[] = []): P
     pinsAlong: pinsNear(coords),
     pinsDetour: pinsOffRoute(coords),
     viaPins: via.map((p) => p.id),
+    source: 'osm',
   };
 }
 

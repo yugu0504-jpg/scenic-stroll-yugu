@@ -9,7 +9,7 @@ import { CENTRAL, distanceM, formatDistance, type LatLng } from '../lib/geo';
 import { distanceAlong, splitPath, useLocation, type Walk } from '../lib/location';
 import { MAP_STYLE } from '../lib/mapStyle';
 import { useNav } from '../lib/nav';
-import { CENTRAL_STATION, searchPlaces, walkingRoute, type Place, type Route } from '../lib/routing';
+import { CENTRAL_STATION, searchPlaces, walkingRoute, type Place, type Route, type RouteMode } from '../lib/routing';
 import { stepsToday, useStore } from '../lib/store';
 
 // MapLibre 6 loads its worker from a separate file; point it at the copy Vite bundles.
@@ -32,6 +32,7 @@ type Panel =
       viaPins: Route | 'loading' | 'error' | null;
       error: string | null;
       showSteps: boolean;
+      mode: RouteMode;
     };
 
 const placeOfPin = (id: number): Place => {
@@ -267,14 +268,18 @@ export function MapScreen() {
   const myPlace = (): Place | null =>
     loc.position ? { name: loc.source === 'demo' ? 'Demo position' : 'Your location', sub: '', lat: loc.position.lat, lng: loc.position.lng } : null;
 
-  const planRoute = async (from: Place, to: Place) => {
-    const base = { kind: 'route' as const, from, to, error: null, showSteps: false };
+  const planRoute = async (from: Place, to: Place, mode: RouteMode = 'shortest') => {
+    const base = { kind: 'route' as const, from, to, error: null, showSteps: false, mode };
     setPanel({ ...base, route: null, fastest: null, viaPins: null });
     let fastest: Route;
     try {
-      fastest = await walkingRoute(from, to);
+      fastest = await walkingRoute(from, to, [], mode);
     } catch {
-      setPanel({ ...base, route: null, fastest: null, viaPins: null, error: 'Could not get a walking route just now. Check the connection and try again.' });
+      setPanel({ ...base, route: null, fastest: null, viaPins: null, error:
+          mode === 'stepfree'
+            ? 'Could not get a step-free route just now. Try the shortest route, or try again.'
+            : 'Could not get a walking route just now. Check the connection and try again.',
+      });
       return;
     }
     const detour = fastest.pinsDetour;
@@ -285,7 +290,7 @@ export function MapScreen() {
     const via = detour.map((id) => pinById(id)!).sort((a, b) => distanceAlong(path, a) - distanceAlong(path, b));
     let viaRoute: Route | 'error';
     try {
-      viaRoute = await walkingRoute(from, to, via);
+      viaRoute = await walkingRoute(from, to, via, mode);
     } catch {
       viaRoute = 'error';
     }
@@ -298,7 +303,7 @@ export function MapScreen() {
     setQuery('');
     setResults(null);
     if (searchFor === 'from' && panel.kind === 'route') {
-      void planRoute(p, panel.to);
+      void planRoute(p, panel.to, panel.mode);
     } else {
       setPanel({ kind: 'place', place: p });
       map.current?.flyTo({ center: [p.lng, p.lat], zoom: 17 });
@@ -395,7 +400,7 @@ export function MapScreen() {
                 </button>
               ))
             )}
-            <span className="tiny muted" style={{ padding: '6px 12px 8px' }}>Places from OpenStreetMap (Photon).</span>
+            <span className="tiny muted" style={{ padding: '6px 12px 8px' }}>Places from the Lands Department (Location Search API).</span>
           </div>
         ) : (
           <>
@@ -497,6 +502,26 @@ export function MapScreen() {
               <span style={{ flex: 1, minWidth: 0 }}>{panel.to.name}</span>
             </div>
           </div>
+          <div className="chips" style={{ padding: 0 }} role="radiogroup" aria-label="Route type">
+            {(
+              [
+                ['shortest', 'Shortest'],
+                ['stepfree', 'Step-free'],
+              ] as [RouteMode, string][]
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                role="radio"
+                aria-checked={panel.mode === m}
+                aria-pressed={panel.mode === m}
+                className="pill"
+                style={{ boxShadow: 'none', border: '1px solid var(--soft)' }}
+                onClick={() => panel.mode !== m && void planRoute(panel.from, panel.to, m)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {panel.error ? <div className="notice notice-amber">{panel.error}</div> : null}
           {panel.route ? (
             <>
@@ -572,7 +597,9 @@ export function MapScreen() {
                 </ol>
               ) : null}
               <span className="tiny muted">
-                Standard walking route from OpenStreetMap (OSRM). Shaded, sheltered and step-free options need comfort data for Central — not in this demo yet.
+                {panel.route.source === 'landsd'
+                  ? `Route from the Lands Department 3D Pedestrian Network${panel.mode === 'stepfree' ? ' (barrier-free path)' : ''}. Shaded and sheltered options are not in this demo yet.`
+                  : 'The Lands Department route service did not answer, so this is a standard OpenStreetMap route (OSRM).'}
               </span>
             </>
           ) : null}
@@ -831,7 +858,7 @@ function RouteChoice({
   return (
     <div className="route-choice" role="radiogroup" aria-label="Route options">
       <button role="radio" aria-checked={chosen === 'fastest'} className="route-opt" onClick={() => onChoose(fastest)}>
-        <b>Fastest</b>
+        <b>Direct</b>
         <span className="tiny">
           {fmtTime(fastest.duration)} · {fastest.pinsAlong.length} pin{fastest.pinsAlong.length === 1 ? '' : 's'}
         </span>

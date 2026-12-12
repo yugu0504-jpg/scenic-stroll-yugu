@@ -80,7 +80,7 @@ export function HowItWorks() {
         <div className="card col">
           <strong className="small">What is real and what is demo here</strong>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
-            <li>Real: the Lands Department map, place search and walking routes (OpenStreetMap), GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex, or Crossref when OpenAlex is busy).</li>
+            <li>Real: the Lands Department map, place search and walking routes (Lands Department Location Search and 3D Pedestrian Route Search on CSDI, with OpenStreetMap as a fallback), GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex, or Crossref when OpenAlex is busy).</li>
             <li>Demo: progress is kept only on this phone; the review queue, teacher trails and museum offers have no server behind them; the museums shown have not agreed to take part; the AI versions were written ahead of time.</li>
             <li>Steps are estimated from GPS distance; numbers are computed, not from user testing.</li>
           </ul>
