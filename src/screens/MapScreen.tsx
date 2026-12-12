@@ -608,7 +608,7 @@ function WalkBanner({ walk, route, position, collected }: { walk: Walk; route: R
     const next = route.steps[i + 1];
     const toNext = Math.max(0, acc + (route.steps[i]?.distance ?? 0) - walk.done);
     title = next ? next.text : 'Arrive at your destination';
-    sub = `in ${formatDistance(toNext)}`;
+    sub = toNext < 8 ? 'now' : `in ${formatDistance(toNext)}`;
   } else {
     const nextId = walkPins(null).find((id) => !collected[id]);
     const pin = nextId ? pinById(nextId) : undefined;
