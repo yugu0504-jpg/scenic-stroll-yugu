@@ -12,7 +12,7 @@ export const CREDITS: Credit[] = [
         icon: 'map',
         title: 'Map',
         credit:
-          'Map tiles by OpenFreeMap · © OpenMapTiles · data © OpenStreetMap contributors (ODbL)',
+          'Map from Lands Department · © HKSAR Government (LandsD Map API, via CSDI)',
       }
     : { icon: 'map', title: 'Map', credit: 'Google Maps (Android) · Apple Maps (iPhone)' },
   { icon: 'map-outline', title: 'Landmark data', credit: '© OpenStreetMap contributors (ODbL)' },

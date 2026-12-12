@@ -64,7 +64,7 @@ export const PRIVACY: Doc = {
         [
           'Supabase — our database and server functions. Its servers may be outside Hong Kong.',
           'Expo (EAS Hosting) — serves the website.',
-          'OpenFreeMap — map pictures on the website (your browser asks it for the area of the map you’re looking at).',
+          'Lands Department Map API (HKSAR Government) — map pictures on the website (your browser asks it for the area of the map you’re looking at).',
           'openrouteservice and Google Maps Platform — calculate routes from the start and end points you choose.',
           'Umami and Sentry — visit counts and error reports, as described above.',
         ],
