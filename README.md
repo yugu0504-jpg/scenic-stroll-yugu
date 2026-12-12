@@ -1,17 +1,49 @@
-# Scenic Stroll
+# Scenic Stroll — Central demo
 
-Community-sourced walking routes for Hong Kong: the mall corridors, footbridges, lifts and covered walkways
-that standard map apps miss. Users record a route, describe it in their own words (English / 粵語), AI turns
-the description into tags (sheltered, step-free, lift…), and others search and follow those routes.
+A static, phone-first web app for the Techathon+ 2027 pitch: **open the app for the route, stay for the stories.**
+Walkers collect knowledge pins in Central Hong Kong by walking past them, read each story later at their own level,
+answer a quick check to earn a badge and points, and redeem points for offers that shops set themselves.
 
-Hackathon prototype · demo area: Central Hong Kong.
+This replaces the earlier hackathon code in this repository (the team's original code is in
+Scenic-Stroll/scenic-stroll and in this repository's history).
 
-- **Get it running:** [docs/SETUP.md](docs/SETUP.md)
-- **What we're building:** [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md)
-- **Progress:** [PLAN.md](PLAN.md) · **Decisions:** [DECISIONS.md](DECISIONS.md)
+## What's in it
+
+| Screen | What it shows |
+|---|---|
+| Join | Reading as primary / secondary / university / public; under-18 safety mode; location consent |
+| Map | Lands Department map of Central, 26 pins, GPS collection within each pin's radius (30–50 m), **Demo walk** and "Demo: I'm here" for judges who are not in Central |
+| Collection | To finish / Finished / All pins |
+| Story | Child, teen and adult versions, sources, labels (expert summary / AI-written for review / sample) |
+| Quick check | 1–2 questions; pass → badge + points; retry with no penalty |
+| Rewards | Points (badges + estimated steps, capped per day), badges, shop offers with a single-use QR code |
+| More | How it works (AI in the system), add a pin as a researcher (live OpenAlex search), review queue, course-mode pin trails with a share QR, settings |
+
+Everything runs in the browser. Progress is kept on the phone (localStorage); there is no server or account.
+
+## Content
+
+- `src/data/pins.ts` — titles, places, expert summaries (= adult version) and sources for 26 pins, from
+  *Scenic Stroll — Central Hong Kong Knowledge Pins (review copy)* (5 Dec 2026). Points are approximate
+  (OpenStreetMap search). Sources marked "exact page to be added" link to the organisation's home page.
+- `src/data/versions-a.ts`, `versions-b.ts` — child and teen versions and quick-check questions,
+  **AI-written drafts for review**, using only facts from each summary.
+- All pins are shown as **sample content**: the texts have not had a final fact check.
+- `src/lib/rules.ts` — points and collection rules (**example values**).
+
+## Run and publish
 
 ```bash
 npm install
-npm start          # scan the QR code with Expo Go
-npm test           # unit tests
+npm run dev        # local preview
+npm run build      # static site in dist/
 ```
+
+GitHub Pages: `.github/workflows/pages.yml` builds and publishes on every push to `main` once
+**Settings → Pages → Source: GitHub Actions** is set. On a free GitHub plan the repository must be public.
+Any static host works too (Netlify, Vercel, Cloudflare Pages): publish the `dist/` folder.
+
+## Map credit
+
+Map from Lands Department (LandsD Map API via CSDI, domain `mapapi.hkmapservice.gov.hk`). The terms also ask
+for the Lands Department logo on the map face — still to add.

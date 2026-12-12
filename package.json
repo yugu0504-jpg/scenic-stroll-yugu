@@ -1,46 +1,26 @@
 {
-  "name": "scenic-stroll",
+  "name": "scenic-stroll-central-demo",
   "private": true,
-  "description": "Community-sourced pedestrian navigation for Hong Kong (hackathon prototype)",
-  "workspaces": [
-    "app",
-    "shared"
-  ],
+  "version": "0.1.0",
+  "type": "module",
   "scripts": {
-    "start": "npm run start --workspace app --",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present && npm run test:functions && npm run test:db",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "sync-shared": "node scripts/sync-shared.mjs",
-    "check:functions": "node scripts/check-functions.mjs",
-    "deploy:functions": "npm run sync-shared && npx supabase functions deploy --use-api",
-    "test:functions": "npm run sync-shared && npx -y deno test --config supabase/functions/plan-trip/deno.json \"supabase/functions/**/*.test.ts\"",
-    "test:db": "node --test supabase/tests/database.test.mjs",
-    "typecheck:functions": "npm run sync-shared && npx -y deno check --config supabase/functions/plan-route/deno.json supabase/functions/plan-route/index.ts && npx -y deno check --config supabase/functions/geocode/deno.json supabase/functions/geocode/index.ts && npx -y deno check --config supabase/functions/conditions/deno.json supabase/functions/conditions/index.ts && npx -y deno check --config supabase/functions/smart-route/deno.json supabase/functions/smart-route/index.ts && npx -y deno check --config supabase/functions/plan-trip/deno.json supabase/functions/plan-trip/index.ts && npx -y deno check --config supabase/functions/eta/deno.json supabase/functions/eta/index.ts && npx -y deno check --config supabase/functions/pin-tools/deno.json supabase/functions/pin-tools/index.ts && npx -y deno check --config supabase/functions/generate-pin-versions/deno.json supabase/functions/generate-pin-versions/index.ts && npx -y deno check --config supabase/functions/award-points/deno.json supabase/functions/award-points/index.ts",
-    "smoke:routing": "node scripts/smoke-routing.mjs",
-    "load:test": "node scripts/load-test.mjs",
-    "test:e2e": "playwright test",
-    "graph:download": "node scripts/graph/download-3dpn.mts",
-    "graph:build": "node scripts/graph/build-graph.mts",
-    "graph:key": "node scripts/graph/new-loader-key.mts",
-    "graph:load": "node scripts/graph/load-graph.mts",
-    "graph:try": "node scripts/graph/try-routes.mts",
-    "graph:download-shade": "node scripts/graph/download-shade-data.mts",
-    "graph:shade": "node scripts/graph/compute-shade.mts",
-    "graph:load-shade": "node scripts/graph/load-shade.mts",
-    "eval:routing": "node eval/routing/run.mts",
-    "eval:multimodal": "node eval/multimodal/run.mts",
-    "demo:snapshot": "node scripts/demo/snapshot-smart-routes.mjs",
-    "demo:trips": "node scripts/demo/snapshot-trips.mjs",
-    "transit:build": "node scripts/transit/build-mtr.mts",
-    "transit:stops": "node scripts/transit/build-stops.mts"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.22.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8",
-    "@electric-sql/pglite-postgis": "^0.2.8",
-    "@playwright/test": "^1.65.1",
-    "prettier": "^3.9.9"
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
   }
 }

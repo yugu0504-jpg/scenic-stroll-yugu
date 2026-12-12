@@ -1,0 +1,177 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { PINS, pinById } from '../data';
+import { distanceM, lerp, type LatLng } from './geo';
+import { MAX_FIX_ACCURACY_M, MAX_WALK_SPEED_MS } from './rules';
+import { useStore } from './store';
+
+/** Pins visited by the demo walk, in order (straight lines between pins, not real streets). */
+export const DEMO_ROUTE = [14, 2, 5, 11, 1, 20, 9, 21, 16, 7, 26, 12, 25, 6, 13, 8, 3, 10, 4, 22, 24, 27];
+const DEMO_STEP_M = 6;
+const DEMO_TICK_MS = 120;
+
+export interface Toast {
+  id: number;
+  pinId: number;
+}
+
+interface LocationCtx {
+  position: LatLng | null;
+  accuracy: number | null;
+  source: 'gps' | 'demo' | null;
+  error: string | null;
+  demoWalking: boolean;
+  toasts: Toast[];
+  startGps: () => void;
+  stopGps: () => void;
+  teleport: (p: LatLng) => void;
+  startDemoWalk: () => void;
+  stopDemoWalk: () => void;
+  dismissToast: (id: number) => void;
+}
+
+const Ctx = createContext<LocationCtx | null>(null);
+
+export function LocationProvider({ children }: { children: ReactNode }) {
+  const { state, dispatch } = useStore();
+  const [position, setPosition] = useState<LatLng | null>(null);
+  const [accuracy, setAccuracy] = useState<number | null>(null);
+  const [source, setSource] = useState<'gps' | 'demo' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [demoWalking, setDemoWalking] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const watchId = useRef<number | null>(null);
+  const lastFix = useRef<{ p: LatLng; t: number } | null>(null);
+  const collected = useRef(state.collected);
+  collected.current = state.collected;
+  const demoTimer = useRef<number | null>(null);
+
+  const checkPins = useCallback(
+    (p: LatLng) => {
+      for (const pin of PINS) {
+        if (collected.current[pin.id]) continue;
+        if (distanceM(p, pin) <= pin.radius) {
+          collected.current = { ...collected.current, [pin.id]: Date.now() };
+          dispatch({ type: 'collect', pinId: pin.id });
+          const id = Date.now() + pin.id;
+          setToasts([{ id, pinId: pin.id }]);
+          window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+        }
+      }
+    },
+    [dispatch],
+  );
+
+  const stopDemoWalk = useCallback(() => {
+    if (demoTimer.current !== null) window.clearInterval(demoTimer.current);
+    demoTimer.current = null;
+    setDemoWalking(false);
+  }, []);
+
+  const stopGps = useCallback(() => {
+    if (watchId.current !== null) navigator.geolocation?.clearWatch(watchId.current);
+    watchId.current = null;
+    lastFix.current = null;
+  }, []);
+
+  const startGps = useCallback(() => {
+    stopDemoWalk();
+    if (!('geolocation' in navigator)) {
+      setError('This browser cannot share your location. Try the demo walk instead.');
+      return;
+    }
+    stopGps();
+    setError(null);
+    setSource('gps');
+    watchId.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setPosition(p);
+        setAccuracy(pos.coords.accuracy);
+        if (pos.coords.accuracy > MAX_FIX_ACCURACY_M) return;
+        const prev = lastFix.current;
+        if (prev) {
+          const d = distanceM(prev.p, p);
+          const dt = (pos.timestamp - prev.t) / 1000;
+          if (d >= 3 && dt > 0 && d / dt <= MAX_WALK_SPEED_MS) dispatch({ type: 'walked', meters: d });
+        }
+        lastFix.current = { p, t: pos.timestamp };
+        checkPins(p);
+      },
+      (err) => {
+        setError(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location is turned off for this page. You can still use the demo walk.'
+            : 'Could not get your location yet.',
+        );
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+  }, [checkPins, dispatch, stopDemoWalk, stopGps]);
+
+  const teleport = useCallback(
+    (p: LatLng) => {
+      stopGps();
+      stopDemoWalk();
+      setSource('demo');
+      setAccuracy(null);
+      setPosition(p);
+      checkPins(p);
+    },
+    [checkPins, stopDemoWalk, stopGps],
+  );
+
+  const startDemoWalk = useCallback(() => {
+    stopGps();
+    stopDemoWalk();
+    const path = DEMO_ROUTE.map((id) => pinById(id)!).map((p) => ({ lat: p.lat, lng: p.lng }));
+    let seg = 0;
+    let along = 0;
+    let here = path[0];
+    setSource('demo');
+    setAccuracy(null);
+    setPosition(here);
+    checkPins(here);
+    setDemoWalking(true);
+    demoTimer.current = window.setInterval(() => {
+      if (seg >= path.length - 1) {
+        stopDemoWalk();
+        return;
+      }
+      const a = path[seg];
+      const b = path[seg + 1];
+      const len = distanceM(a, b);
+      along += DEMO_STEP_M;
+      if (along >= len) {
+        seg += 1;
+        along = 0;
+        here = b;
+      } else {
+        here = lerp(a, b, along / len);
+      }
+      setPosition(here);
+      dispatch({ type: 'walked', meters: DEMO_STEP_M });
+      checkPins(here);
+    }, DEMO_TICK_MS);
+  }, [checkPins, dispatch, stopDemoWalk, stopGps]);
+
+  useEffect(() => () => {
+    stopGps();
+    stopDemoWalk();
+  }, [stopGps, stopDemoWalk]);
+
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  return (
+    <Ctx.Provider
+      value={{ position, accuracy, source, error, demoWalking, toasts, startGps, stopGps, teleport, startDemoWalk, stopDemoWalk, dismissToast }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useLocation() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useLocation outside LocationProvider');
+  return c;
+}
