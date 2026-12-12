@@ -4,7 +4,7 @@
 // Fair use only: a search runs when the person stops typing, never on every keystroke.
 import proj4 from 'proj4';
 import { PINS, type Pin } from '../data';
-import { distanceM, type LatLng } from './geo';
+import { type LatLng } from './geo';
 
 export interface Place extends LatLng {
   name: string;
