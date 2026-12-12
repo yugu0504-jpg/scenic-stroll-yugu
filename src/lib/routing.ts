@@ -172,6 +172,7 @@ export async function walkingRoute(from: Place | LatLng, to: Place | LatLng, via
   try {
     return await landsdRoute(from, to, via, mode);
   } catch (e) {
+    console.warn('Lands Department route failed; using OpenStreetMap', e);
     // Step-free routes need the Lands Department network; OpenStreetMap has no equivalent here.
     if (mode === 'stepfree') throw e;
     return osrmRoute(from, to, via);
@@ -229,7 +230,7 @@ async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[],
       // Later legs start where the previous one arrived: drop their "Start at…" line.
       .filter((st, si) => !(i > 0 && si === 0 && /^start at/i.test(st.text)))
       // Arriving at a pin is a stop on the way, not the end.
-      .map((st) => (i < legs.length - 1 && /^arrive at/i.test(st.text) ? { ...st, text: `Reach pin: ${via[i].title}` } : st)),
+      .map((st) => (i < legs.length - 1 && /^(arrive|finish) at/i.test(st.text) ? { ...st, text: `Reach pin: ${via[i].title}` } : st)),
   );
   return {
     distance: legs.reduce((t, l) => t + l.distance, 0),
