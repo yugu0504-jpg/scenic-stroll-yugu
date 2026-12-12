@@ -737,7 +737,7 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
               <span className="muted"> · {ahead <= next.pin.radius ? 'here — collecting' : `${formatDistance(ahead)} ahead`}</span>
             </>
           ) : (
-            <b>{got === pins.length ? `All ${pins.length} pins on this route collected` : `${got} of ${pins.length} pins collected on this route`}</b>
+            <b>{got === pins.length ? (pins.length === 1 ? 'The pin on this route is collected' : `All ${pins.length} pins on this route collected`) : `${got} of ${pins.length} pins collected on this route`}</b>
           )}
         </span>
       </div>
