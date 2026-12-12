@@ -59,6 +59,11 @@ verified_at) values (…, now());`.)
 **Sample pin:** `supabase/seed/sample_pin.sql` creates "Why Kent Road is in Kowloon" (in review, marked as sample, two
 checked sources, no summary — the expert writes it). Put an expert's account id in it and run it in the SQL editor.
 
+**Central demo pins:** `supabase/seed/central_pins.sql` loads 26 pins for Central Hong Kong (from the team's
+"Central Hong Kong Knowledge Pins" doc, 5 Dec 2026) the same way: in review, marked as sample, approximate points,
+summaries and sources as written. Put an expert's account id in it, run it once, then on `/admin` write the reading
+versions, approve and publish each pin.
+
 ## Change the points rules
 
 All numbers are in **`shared/src/pointsRules.ts`** (steps per km, tiers, daily cap, speed limit, pin-read amount,
