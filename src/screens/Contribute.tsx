@@ -20,6 +20,7 @@ interface Work {
   year?: number;
   authors: string;
   url: string;
+  db: 'OpenAlex' | 'Crossref';
 }
 
 async function searchOpenAlex(q: string): Promise<Work[]> {
@@ -34,7 +35,33 @@ async function searchOpenAlex(q: string): Promise<Work[]> {
     year: r.publication_year,
     authors: (r.authorships ?? []).slice(0, 2).map((a) => a.author.display_name).join(', ') + ((r.authorships?.length ?? 0) > 2 ? ' et al.' : ''),
     url: r.doi ?? r.id,
+    db: 'OpenAlex' as const,
   }));
+}
+
+async function searchCrossref(q: string): Promise<Work[]> {
+  const res = await fetch(`https://api.crossref.org/works?query=${encodeURIComponent(q)}&rows=5&select=DOI,title,issued,author`);
+  if (!res.ok) throw new Error(String(res.status));
+  const j = (await res.json()) as {
+    message: { items: { DOI: string; title?: string[]; issued?: { 'date-parts'?: number[][] }; author?: { family?: string; given?: string }[] }[] };
+  };
+  return j.message.items.map((r) => ({
+    id: r.DOI,
+    title: r.title?.[0] ?? r.DOI,
+    year: r.issued?.['date-parts']?.[0]?.[0],
+    authors: (r.author ?? []).slice(0, 2).map((a) => [a.given, a.family].filter(Boolean).join(' ')).join(', ') + ((r.author?.length ?? 0) > 2 ? ' et al.' : ''),
+    url: `https://doi.org/${r.DOI}`,
+    db: 'Crossref' as const,
+  }));
+}
+
+/** OpenAlex first; Crossref if OpenAlex is busy (its anonymous search is sometimes rate-limited). */
+async function searchResearch(q: string): Promise<Work[]> {
+  try {
+    return await searchOpenAlex(q);
+  } catch {
+    return await searchCrossref(q);
+  }
 }
 
 export function Contribute() {
@@ -54,9 +81,9 @@ export function Contribute() {
     setSearching(true);
     setSearchError(null);
     try {
-      setResults(await searchOpenAlex(query));
+      setResults(await searchResearch(query));
     } catch {
-      setSearchError('Could not reach OpenAlex just now. Check the connection and try again.');
+      setSearchError('Could not reach the research databases just now. Check the connection and try again.');
     } finally {
       setSearching(false);
     }
@@ -95,7 +122,7 @@ export function Contribute() {
           <div className="col">
             <span className="small muted">Search open research databases, or add your own work. Only titles, abstracts or content you have rights to are used.</span>
             <div className="row">
-              <label className="sr-only" htmlFor="q">Search OpenAlex</label>
+              <label className="sr-only" htmlFor="q">Search research databases</label>
               <input id="q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runSearch()} />
               <button className="btn btn-primary btn-sm" onClick={runSearch} disabled={searching || query.trim().length < 3}>
                 <Icon name="search" size={16} /> {searching ? '…' : 'Search'}
@@ -118,11 +145,11 @@ export function Contribute() {
                 />
                 <span className="col" style={{ gap: 2 }}>
                   <span className="small" style={{ fontWeight: 600 }}>{w.title}</span>
-                  <span className="tiny muted">{w.authors || 'Unknown author'} · {w.year ?? 'n.d.'} · OpenAlex</span>
+                  <span className="tiny muted">{w.authors || 'Unknown author'} · {w.year ?? 'n.d.'} · {w.db}</span>
                 </span>
               </label>
             ))}
-            <span className="tiny muted">Results come live from OpenAlex (openalex.org), a free index of research papers.</span>
+            <span className="tiny muted">Results come live from OpenAlex or Crossref, free indexes of research papers.</span>
           </div>
         ) : null}
 

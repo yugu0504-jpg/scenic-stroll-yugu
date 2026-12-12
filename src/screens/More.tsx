@@ -80,7 +80,7 @@ export function HowItWorks() {
         <div className="card col">
           <strong className="small">What is real and what is demo here</strong>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
-            <li>Real: the Lands Department map, GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex).</li>
+            <li>Real: the Lands Department map, GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex, or Crossref when OpenAlex is busy).</li>
             <li>Demo: progress is kept only on this phone; the review queue, teacher trails and shop offers have no server behind them; the AI versions were written ahead of time.</li>
             <li>Steps are estimated from GPS distance; numbers are computed, not from user testing.</li>
           </ul>
