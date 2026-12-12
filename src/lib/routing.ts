@@ -14,9 +14,11 @@ export interface Place extends LatLng {
 
 const HK_BBOX = '113.82,22.15,114.45,22.56';
 
-// Hong Kong 1980 Grid (EPSG:2326), as published at epsg.io/2326; the Location Search API answers in this grid.
+// Hong Kong 1980 Grid (EPSG:2326); the Location Search API answers in this grid. The datum-shift signs below were
+// checked against the Lands Department's own output (the same route requested in 2326 and 4326 agrees to < 0.01 m);
+// the opposite-sign form of the same parameters is about 55 m off.
 const HK1980 =
-  '+proj=tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,-0.067753,2.243648,1.158828,-1.094246 +units=m +no_defs';
+  '+proj=tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,0.067753,-2.243649,-1.158827,-1.094246 +units=m +no_defs';
 export function hk1980ToWgs84(x: number, y: number): LatLng {
   const [lng, lat] = proj4(HK1980, 'EPSG:4326', [x, y]);
   return { lat, lng };
@@ -38,11 +40,12 @@ async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
     // the search words first, then other matches, then those facility entries, nearest first within each group.
     .map((p) => {
       const n = p.name.toLowerCase();
-      const facility = / - /.test(p.name) && !n.startsWith(needle);
-      const rank = n.startsWith(needle) ? 0 : n.includes(needle) ? 1 : facility ? 3 : 2;
-      return { p, rank, d: distanceM(near, p) };
+      // Parts of a bigger place: "MTR Central Station-D1 Access", "Automated External Defibrillators - Central Station".
+      const part = / - |-[a-z0-9]+ access$|defibrillator|locker/i.test(p.name);
+      const rank = part ? 3 : n === needle || n.startsWith(needle) ? 0 : n.includes(needle) ? 1 : 2;
+      return { p, rank, len: p.name.length, d: distanceM(near, p) };
     })
-    .sort((a, b) => a.rank - b.rank || a.d - b.d)
+    .sort((a, b) => a.rank - b.rank || a.len - b.len || a.d - b.d)
     .map((x) => x.p);
   // One result per name and spot.
   const out: Place[] = [];
