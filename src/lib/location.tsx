@@ -231,6 +231,33 @@ export function splitPath(path: LatLng[], done: number): { behind: LatLng[]; ahe
   return { behind: path, ahead: [] };
 }
 
+/** How far along `path` (in metres) the point nearest to `p` lies. */
+export function distanceAlong(path: LatLng[], p: LatLng): number {
+  const kx = 111320 * Math.cos((p.lat * Math.PI) / 180);
+  const ky = 110540;
+  let acc = 0;
+  let best = Infinity;
+  let bestAlong = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const bx = (b.lng - a.lng) * kx;
+    const by = (b.lat - a.lat) * ky;
+    const px = (p.lng - a.lng) * kx;
+    const py = (p.lat - a.lat) * ky;
+    const len2 = bx * bx + by * by;
+    const t = len2 ? Math.max(0, Math.min(1, (px * bx + py * by) / len2)) : 0;
+    const d = Math.hypot(px - t * bx, py - t * by);
+    const len = Math.sqrt(len2);
+    if (d < best) {
+      best = d;
+      bestAlong = acc + t * len;
+    }
+    acc += len;
+  }
+  return bestAlong;
+}
+
 export function useLocation() {
   const c = useContext(Ctx);
   if (!c) throw new Error('useLocation outside LocationProvider');

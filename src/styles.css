@@ -217,8 +217,9 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 @media (prefers-reduced-motion: reduce) { .me-pulse { animation: none; transform: scale(1.8); } }
 
 /* Demo-walk navigation chrome. */
+.walk-top { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 6; display: flex; flex-direction: column; gap: 8px; }
 .walk-banner {
-  position: absolute; left: 12px; right: 12px; top: 12px; z-index: 6; display: flex; gap: 12px; align-items: center;
+  display: flex; gap: 12px; align-items: center;
   background: #1f2937; color: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 .walk-banner b { font-size: 16px; line-height: 1.25; }
@@ -227,4 +228,19 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 .walk-progress { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; }
 .walk-progress span { display: block; height: 100%; background: #7c3aed; border-radius: 999px; transition: width 0.12s linear; }
 /* During a demo walk the bottom bar is busy, so pin pop-ups sit under the top banner instead. */
-body:has(.walk-bar) .toasts { top: 118px; bottom: auto; right: 10px; }
+body:has(.walk-bar) .toasts { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 178px); right: 10px; }
+.pins-banner {
+  background: #fff; border-radius: 14px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  display: flex; flex-direction: column; gap: 8px; color: var(--green);
+}
+.pins-banner .small { color: var(--ink); }
+.pins-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.pin-chip {
+  flex: none; display: flex; align-items: center; gap: 6px; max-width: 170px; border: 1px solid var(--soft); background: #fff;
+  border-radius: 999px; padding: 3px 10px 3px 3px; font-size: 12px; color: var(--ink); cursor: default;
+}
+.pin-chip .pin-num { width: 22px; height: 22px; border-radius: 50%; background: var(--amber); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.pin-chip .pin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-chip.got { cursor: pointer; background: var(--blue-soft); border-color: transparent; }
+.pin-chip.got .pin-num { background: var(--blue); }
+.pin-chip.next { border-color: var(--amber); font-weight: 600; }

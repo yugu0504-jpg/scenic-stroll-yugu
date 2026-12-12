@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { PINS, pinById } from '../data';
 import { DEMO_ROUTE } from '../lib/location';
 import { CENTRAL, distanceM, formatDistance, type LatLng } from '../lib/geo';
-import { splitPath, useLocation, type Walk } from '../lib/location';
+import { distanceAlong, splitPath, useLocation, type Walk } from '../lib/location';
 import { MAP_STYLE } from '../lib/mapStyle';
 import { useNav } from '../lib/nav';
 import { CENTRAL_STATION, searchPlaces, walkingRoute, type Place, type Route } from '../lib/routing';
@@ -296,7 +296,12 @@ export function MapScreen() {
     <>
       <div ref={box} className="map" role="region" aria-label="Map of Central" />
 
-      {walkView && w ? <WalkBanner walk={w} route={routeWalk} position={loc.position} collected={state.collected} /> : null}
+      {walkView && w ? (
+        <div className="walk-top">
+          <WalkBanner walk={w} route={routeWalk} position={loc.position} collected={state.collected} />
+          {routeWalk ? <RoutePinsBanner walk={w} route={routeWalk} collected={state.collected} /> : null}
+        </div>
+      ) : null}
 
       <div className="map-top" style={walkView ? { display: 'none' } : undefined}>
         <div className="searchbar" role="search">
@@ -688,6 +693,58 @@ function WalkBar({
           <Icon name="stop" size={16} /> End demo walk
         </button>
       )}
+    </div>
+  );
+}
+
+/** Second banner on a route walk: the next knowledge pin along the route and every pin on the way. */
+function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route; collected: Record<number, number> }) {
+  const nav = useNav();
+  const pins = useMemo(
+    () =>
+      route.pinsAlong
+        .map((id) => ({ id, pin: pinById(id)!, at: distanceAlong(walk.path, pinById(id)!) }))
+        .sort((a, b) => a.at - b.at),
+    [route, walk.path],
+  );
+  if (!pins.length) {
+    return (
+      <div className="pins-banner">
+        <Icon name="bookmark" size={18} />
+        <span className="small">No knowledge pins on this route</span>
+      </div>
+    );
+  }
+  const next = pins.find((p) => !collected[p.id]);
+  const ahead = next ? next.at - walk.done : 0;
+  return (
+    <div className="pins-banner" role="status" aria-label="Knowledge pins on this route">
+      <div className="row" style={{ gap: 8 }}>
+        <Icon name="bookmark" size={18} />
+        <span className="small" style={{ minWidth: 0 }}>
+          {next ? (
+            <>
+              <b>Next pin: {next.pin.title}</b>
+              <span className="muted"> · {ahead <= next.pin.radius ? 'here — collecting' : `${formatDistance(ahead)} ahead`}</span>
+            </>
+          ) : (
+            <b>All {pins.length} pins on this route collected</b>
+          )}
+        </span>
+      </div>
+      <div className="pins-row">
+        {pins.map(({ id, pin }, i) => (
+          <button
+            key={id}
+            className={`pin-chip ${collected[id] ? 'got' : ''} ${next?.id === id ? 'next' : ''}`}
+            onClick={() => (collected[id] ? nav.push({ name: 'story', pinId: id }) : undefined)}
+            aria-label={`${pin.title}${collected[id] ? ', collected — read it' : ', not collected yet'}`}
+          >
+            <span className="pin-num">{collected[id] ? '✓' : i + 1}</span>
+            <span className="pin-name">{pin.title}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
