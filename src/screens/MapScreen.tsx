@@ -836,11 +836,6 @@ function RoutePinsBanner({
           );
         })}
       </div>
-      {pins.some((p) => collected[p.id]) ? (
-        <span className="tiny muted pins-key">
-          <span className="key-tick">✓</span> collected · <span className="key-tick solid">✓</span> questions answered
-        </span>
-      ) : null}
     </div>
   );
 }
