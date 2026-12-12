@@ -256,3 +256,4 @@ body:has(.walk-bar) .toasts { bottom: calc(var(--tabbar) + env(safe-area-inset-b
 }
 .route-opt[aria-checked="true"] { border-color: var(--blue); background: var(--blue-soft); }
 .route-opt:disabled { cursor: default; opacity: 0.6; }
+.results > * { flex-shrink: 0; }

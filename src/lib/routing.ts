@@ -51,21 +51,22 @@ async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
       const name = raw === raw.toUpperCase() && /[A-Z]{3}/.test(raw) ? raw.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : raw;
       return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), source: 'landsd' as const, ...ll };
     })
-    // The service also lists facilities inside places (defibrillators, lockers…): rank names that start with
-    // the search words first, then other matches, then those facility entries, nearest first within each group.
+    // Order: the place itself, then its MTR exits (A, B, C, D1…), then other places, then utility points
+    // (defibrillators, Wi-Fi spots, post boxes…), which the service lists for almost every search.
     .map((p) => {
       const n = p.name.toLowerCase();
-      // Parts of a bigger place: "MTR Central Station-D1 Access", "Automated External Defibrillators - Central Station".
-      const part = / - |-[a-z0-9]+ access$|defibrillator|locker/i.test(p.name);
-      const rank = part ? 3 : n === needle || n.startsWith(needle) ? 0 : n.includes(needle) ? 1 : 2;
-      return { p, rank, len: p.name.length, d: distanceM(near, p) };
+      const exit = p.name.match(/^(.*?)-([A-Z]\d*) Access$/);
+      const utility = /defibrillator|wi-?fi|posting box|recycling|access points|locker|hotspot/i.test(p.name);
+      const rank = utility ? 4 : exit ? 2 : n === needle || n.startsWith(needle) || n.endsWith(needle) ? 0 : n.includes(needle) ? 1 : 3;
+      const shown = exit ? { ...p, name: `${exit[1]} · Exit ${exit[2]}` } : p;
+      return { p: shown, rank, key: exit ? exit[2][0] + exit[2].slice(1).padStart(2, '0') : '', len: p.name.length, d: distanceM(near, p) };
     })
-    .sort((a, b) => a.rank - b.rank || a.len - b.len || a.d - b.d)
+    .sort((a, b) => a.rank - b.rank || (a.rank === 2 ? a.key.localeCompare(b.key) : a.len - b.len || a.d - b.d))
     .map((x) => x.p);
   // One result per name and spot.
   const out: Place[] = [];
   for (const p of places) if (!out.some((o) => o.name === p.name && distanceM(o, p) < 80)) out.push(p);
-  return out.slice(0, 8);
+  return out.slice(0, 20);
 }
 
 /** Fallback search: Photon (komoot), limited to Hong Kong. */
