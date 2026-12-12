@@ -331,7 +331,7 @@ export function MapScreen() {
       {walkView && w ? (
         <div className="walk-top">
           <WalkBanner walk={w} route={routeWalk} position={loc.position} collected={state.collected} />
-          {routeWalk ? <RoutePinsBanner walk={w} route={routeWalk} collected={state.collected} /> : null}
+          {routeWalk ? <RoutePinsBanner walk={w} route={routeWalk} collected={state.collected} finished={state.finished} /> : null}
         </div>
       ) : null}
 
@@ -770,7 +770,17 @@ function WalkBar({
 }
 
 /** Second banner on a route walk: the next knowledge pin along the route and every pin on the way. */
-function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route; collected: Record<number, number> }) {
+function RoutePinsBanner({
+  walk,
+  route,
+  collected,
+  finished,
+}: {
+  walk: Walk;
+  route: Route;
+  collected: Record<number, number>;
+  finished: Record<number, unknown>;
+}) {
   const nav = useNav();
   const pins = useMemo(
     () =>
@@ -787,8 +797,7 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
       </div>
     );
   }
-  // Each walk goes through its pins afresh, even ones collected on an earlier walk.
-  const before = (id: number) => !!collected[id] && collected[id] < walk.startedAt;
+  // "Next pin" follows this walk; the ticks show the pin's own state: outline = collected, solid = questions answered.
   const reached = (p: (typeof pins)[number]) => walk.done >= p.at - p.pin.radius || (!!collected[p.id] && collected[p.id] >= walk.startedAt);
   const next = pins.find((p) => !reached(p));
   const ahead = next ? next.at - walk.done : 0;
@@ -803,7 +812,6 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
               <span className="muted">
                 {' '}
                 · {ahead <= next.pin.radius ? 'here now' : `${formatDistance(ahead)} ahead`}
-                {before(next.id) ? ' · you have been here before' : ''}
               </span>
             </>
           ) : (
@@ -813,25 +821,24 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
       </div>
       <div className="pins-row">
         {pins.map((p, i) => {
-          const r = reached(p);
-          const b = before(p.id);
-          const readable = !!collected[p.id];
+          const got = !!collected[p.id];
+          const done = !!finished[p.id];
           return (
             <button
               key={p.id}
-              className={['pin-chip', r ? 'got' : '', r && b ? 'again' : '', next?.id === p.id ? 'next' : ''].join(' ')}
-              onClick={() => (readable ? nav.push({ name: 'story', pinId: p.id }) : undefined)}
-              aria-label={`${p.pin.title}${r ? (b ? ', passed again — visited before' : ', collected on this walk') : b ? ', visited before' : ', ahead'}`}
+              className={['pin-chip', got ? 'got' : '', done ? 'done' : '', next?.id === p.id ? 'next' : ''].join(' ')}
+              onClick={() => (got ? nav.push({ name: 'story', pinId: p.id }) : undefined)}
+              aria-label={`${p.pin.title}${done ? ', questions answered' : got ? ', collected — read it and answer its questions' : ', not collected yet'}`}
             >
-              <span className="pin-num">{r ? '✓' : i + 1}</span>
+              <span className="pin-num">{got ? '✓' : i + 1}</span>
               <span className="pin-name">{p.pin.title}</span>
             </button>
           );
         })}
       </div>
-      {pins.some((p) => before(p.id)) ? (
+      {pins.some((p) => collected[p.id]) ? (
         <span className="tiny muted pins-key">
-          <span className="key-tick">✓</span> collected on this walk · <span className="key-tick solid">✓</span> visited before
+          <span className="key-tick">✓</span> collected · <span className="key-tick solid">✓</span> questions answered
         </span>
       ) : null}
     </div>
