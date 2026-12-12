@@ -876,7 +876,7 @@ function RouteChoice({
             ? 'Planning…'
             : viaPins === 'error'
               ? 'Not available right now'
-              : `${fmtTime(via!.duration)} · ${via!.pinsAlong.length} pins · +${extraMin} min for ${extraPins} more`}
+              : `${fmtTime(via!.duration)} · ${via!.pinsAlong.length} pins · ${extraMin ? `+${extraMin} min` : 'no extra time'} for ${extraPins} more`}
         </span>
       </button>
     </div>
