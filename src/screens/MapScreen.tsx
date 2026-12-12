@@ -495,8 +495,14 @@ export function MapScreen() {
                   </div>
                 </div>
               ) : (
-                <span className="small muted">No knowledge pins on this route.</span>
+                <span className="small muted">No knowledge pins right on this route.</span>
               )}
+              {panel.route.pinsDetour.length ? (
+                <span className="tiny muted">
+                  + {panel.route.pinsDetour.length} more within 60 m (a short detour):{' '}
+                  {panel.route.pinsDetour.map((id) => pinById(id)?.title).join(' · ')}
+                </span>
+              ) : null}
               <div className="row">
                 <button
                   className="btn btn-primary btn-sm"
@@ -715,8 +721,11 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
       </div>
     );
   }
-  const next = pins.find((p) => !collected[p.id]);
+  // A pin counts as passed once we are past it by more than its radius.
+  const passed = (p: { at: number; pin: { radius: number } }) => walk.done > p.at + p.pin.radius;
+  const next = pins.find((p) => !collected[p.id] && !passed(p));
   const ahead = next ? next.at - walk.done : 0;
+  const got = pins.filter((p) => collected[p.id]).length;
   return (
     <div className="pins-banner" role="status" aria-label="Knowledge pins on this route">
       <div className="row" style={{ gap: 8 }}>
@@ -728,7 +737,7 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
               <span className="muted"> · {ahead <= next.pin.radius ? 'here — collecting' : `${formatDistance(ahead)} ahead`}</span>
             </>
           ) : (
-            <b>All {pins.length} pins on this route collected</b>
+            <b>{got === pins.length ? `All ${pins.length} pins on this route collected` : `${got} of ${pins.length} pins collected on this route`}</b>
           )}
         </span>
       </div>
@@ -736,7 +745,7 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
         {pins.map(({ id, pin }, i) => (
           <button
             key={id}
-            className={`pin-chip ${collected[id] ? 'got' : ''} ${next?.id === id ? 'next' : ''}`}
+            className={`pin-chip ${collected[id] ? 'got' : ''} ${next?.id === id ? 'next' : ''} ${!collected[id] && passed(pins[i]) ? 'missed' : ''}`}
             onClick={() => (collected[id] ? nav.push({ name: 'story', pinId: id }) : undefined)}
             aria-label={`${pin.title}${collected[id] ? ', collected — read it' : ', not collected yet'}`}
           >

@@ -53,7 +53,10 @@ export interface Route {
   duration: number;
   coords: [number, number][];
   steps: RouteStep[];
+  /** Pins the route passes within their collection radius: walking it collects them. */
   pinsAlong: number[];
+  /** Pins within 60 m of the route but outside their radius: a short detour. */
+  pinsDetour: number[];
 }
 
 function stepText(s: { maneuver: { type: string; modifier?: string }; name: string }): string {
@@ -97,7 +100,11 @@ function distanceToLine(p: LatLng, coords: [number, number][]): number {
 }
 
 export function pinsNear(coords: [number, number][], pins: Pin[] = PINS): number[] {
-  return pins.filter((p) => distanceToLine(p, coords) <= Math.max(p.radius, 60)).map((p) => p.id);
+  return pins.filter((p) => distanceToLine(p, coords) <= p.radius).map((p) => p.id);
+}
+
+export function pinsOffRoute(coords: [number, number][], pins: Pin[] = PINS): number[] {
+  return pins.filter((p) => { const d = distanceToLine(p, coords); return d > p.radius && d <= 60; }).map((p) => p.id);
 }
 
 /** A walking route from OSRM's public foot profile (routing.openstreetmap.de). */
@@ -123,6 +130,7 @@ export async function walkingRoute(from: LatLng, to: LatLng): Promise<Route> {
     coords,
     steps: r.legs.flatMap((l) => l.steps).map((s) => ({ text: stepText(s), distance: s.distance })),
     pinsAlong: pinsNear(coords),
+    pinsDetour: pinsOffRoute(coords),
   };
 }
 

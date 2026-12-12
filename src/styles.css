@@ -244,3 +244,4 @@ body:has(.walk-bar) .toasts { bottom: calc(var(--tabbar) + env(safe-area-inset-b
 .pin-chip.got { cursor: pointer; background: var(--blue-soft); border-color: transparent; }
 .pin-chip.got .pin-num { background: var(--blue); }
 .pin-chip.next { border-color: var(--amber); font-weight: 600; }
+.pin-chip.missed { opacity: 0.55; }
