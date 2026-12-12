@@ -1,4 +1,6 @@
-// <MapView> for the web: MapLibre GL JS with OpenFreeMap tiles (free, no key — DECISIONS D41),
+// <MapView> for the web: MapLibre GL JS with the Lands Department's Map API (free, no key) —
+// more Hong Kong detail than OpenFreeMap (footbridges, building outlines, place names to zoom 20).
+// Previously OpenFreeMap (DECISIONS D41); see LANDSD_STYLE below for the terms.
 // behind the same props and ref methods our screens use from react-native-maps on the phones.
 // Native-only props (customMapStyle, mapType, showsTraffic, …) are accepted and ignored here.
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -9,6 +11,7 @@ import {
   Map as MapLibreMap,
   setWorkerUrl,
   type LngLat,
+  type StyleSpecification,
 } from 'maplibre-gl';
 import {
   forwardRef,
@@ -27,10 +30,52 @@ import { MapContext, type LineSpec } from './context';
 import { drawLine, eraseLine, tappedLine } from './lines';
 import { UserDot } from './user-dot';
 
-const STYLE_URL = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-};
+// Lands Department Map API (CSDI): Topographic Map (zoom 10–20) + English Map Label tiles, WGS84
+// XYZ PNG. Use the NEW domain — mapapi.geodata.gov.hk is switched off on 15 March 2027. URLs are
+// case-sensitive. Terms: free, no key; don't send large bursts of requests; the map must show the
+// Lands Department logo and "Map from Lands Department". TODO: add the official LandsD logo on
+// the map face (get the file from LandsD — mapapi@landsd.gov.hk); the text credit is below.
+// https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI
+const LANDSD = 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz';
+const LANDSD_ATTRIBUTION =
+  '<a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI" target="_blank" rel="noopener">Map from Lands Department</a>';
+/** The Lands Department map only covers Hong Kong from zoom 10; don't let people zoom out further. */
+const MIN_ZOOM = 9; // MapLibre zoom 9 = tile zoom 10 for 256 px tiles
+
+function landsdStyle(scheme: 'light' | 'dark'): StyleSpecification {
+  // No dark map from the Lands Department: dim the same tiles instead.
+  const dim = scheme === 'dark' ? { 'raster-brightness-max': 0.55, 'raster-saturation': -0.3 } : {};
+  return {
+    version: 8,
+    sources: {
+      landsdBase: {
+        type: 'raster',
+        tiles: [`${LANDSD}/basemap/WGS84/{z}/{x}/{y}.png`],
+        tileSize: 256,
+        minzoom: 10,
+        maxzoom: 20,
+        attribution: LANDSD_ATTRIBUTION,
+      },
+      landsdLabel: {
+        type: 'raster',
+        tiles: [`${LANDSD}/label/hk/en/WGS84/{z}/{x}/{y}.png`],
+        tileSize: 256,
+        minzoom: 10,
+        maxzoom: 20,
+      },
+    },
+    layers: [
+      {
+        id: 'background',
+        type: 'background',
+        paint: { 'background-color': scheme === 'dark' ? '#1b1f1d' : '#eef0ea' },
+      },
+      { id: 'landsd-base', type: 'raster', source: 'landsdBase', paint: { ...dim } },
+      { id: 'landsd-label', type: 'raster', source: 'landsdLabel' },
+    ],
+  };
+}
+const STYLE = { light: landsdStyle('light'), dark: landsdStyle('dark') };
 // MapLibre decodes map tiles in a background worker. Metro bundles MapLibre into our code, so the
 // worker can't be found next to it: scripts/copy-map-worker.mjs publishes it at the site root.
 setWorkerUrl(`/maplibre-gl-worker.mjs?v=${getVersion()}`);
@@ -125,7 +170,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     const cam = initialCamera;
     const m = new MapLibreMap({
       container: container.current,
-      style: STYLE_URL[scheme],
+      style: STYLE[scheme],
+      minZoom: MIN_ZOOM,
       center: cam ? toLngLat(cam.center) : [114.1729, 22.3375],
       zoom: (cam && maplibreZoom(cam)) ?? 15.5,
       pitch: cam?.pitch ?? 0,
@@ -206,7 +252,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   useEffect(() => {
     if (!map || shownScheme.current === scheme) return;
     shownScheme.current = scheme;
-    map.setStyle(STYLE_URL[scheme]);
+    map.setStyle(STYLE[scheme]);
   }, [map, scheme]);
 
   const setLine = useCallback(

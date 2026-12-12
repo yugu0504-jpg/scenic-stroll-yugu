@@ -106,6 +106,9 @@ const DRIVING_REFRESH_MS = 2 * 60_000;
 const STOPS_MAX_SPAN = 0.025;
 const toMap = (p: LatLng): MapLatLng => ({ latitude: p.lat, longitude: p.lng });
 
+
+/** Zoom used when the map jumps to a searched or tapped place (street level). */
+const PLACE_ZOOM = 17;
 export function MapHome() {
   const t = useAppTheme();
   const scheme = useColorSchemeName();
@@ -318,7 +321,11 @@ export function MapHome() {
     setSelectedPinId(null);
     setSelectedPlace(place);
     setSelectedRouteId(null);
-    mapRef.current?.animateCamera({ center: toMap(place.point) }, { duration: 400 });
+    // Zoom in too: a search result can be far from where the map was, at any zoom.
+    mapRef.current?.animateCamera(
+      { center: toMap(place.point), zoom: PLACE_ZOOM },
+      { duration: 400 },
+    );
     sheetRef.current?.snapToIndex(SHEET_HALF);
   };
 
@@ -673,6 +680,15 @@ export function MapHome() {
           <Marker
             coordinate={toMap(destination.point)}
             title={`Destination: ${destination.label}`}
+            pinColor={t.danger}
+          />
+        ) : null}
+        {/* The place picked from search (or tapped): without this marker the map only moved,
+            and a search result that isn't one of our landmarks showed nothing at all. */}
+        {!planning && selectedPlace && selectedPlace.kind !== 'friend' ? (
+          <Marker
+            coordinate={toMap(selectedPlace.point)}
+            title={selectedPlace.label}
             pinColor={t.danger}
           />
         ) : null}
