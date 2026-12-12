@@ -400,7 +400,7 @@ export function MapScreen() {
                 </button>
               ))
             )}
-            <span className="tiny muted" style={{ padding: '6px 12px 8px' }}>Places from the Lands Department (Location Search API).</span>
+            <span className="tiny muted" style={{ padding: '6px 12px 8px' }}>{results?.some((r) => r.source === 'osm') ? 'Places from OpenStreetMap (Photon) — the Lands Department search did not answer.' : 'Places from the Lands Department (Location Search API).'}</span>
           </div>
         ) : (
           <>

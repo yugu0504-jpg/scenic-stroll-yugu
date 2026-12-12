@@ -10,6 +10,19 @@ export interface Place extends LatLng {
   name: string;
   sub: string;
   pinId?: number;
+  /** Where a searched place came from. */
+  source?: 'landsd' | 'osm';
+}
+
+/** fetch with a time limit, so a slow service can hand over to the fallback. */
+async function fetchWithin(url: string, ms: number): Promise<Response> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { signal: ctl.signal });
+  } finally {
+    window.clearTimeout(t);
+  }
 }
 
 const HK_BBOX = '113.82,22.15,114.45,22.56';
@@ -26,7 +39,7 @@ export function hk1980ToWgs84(x: number, y: number): LatLng {
 
 /** Places from the Lands Department Location Search API (addresses, buildings, places, facilities). */
 async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
-  const res = await fetch(`https://www.map.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`);
+  const res = await fetchWithin(`https://www.map.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, 6000);
   if (!res.ok) throw new Error(`Location search answered ${res.status}`);
   const j = (await res.json()) as { nameEN?: string; addressEN?: string; districtEN?: string; nameZH?: string; x: number; y: number }[];
   const needle = q.trim().toLowerCase();
@@ -36,7 +49,7 @@ async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
       const raw = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
       // Some entries are in capitals ("MAN MO TEMPLE"); show them in title case.
       const name = raw === raw.toUpperCase() && /[A-Z]{3}/.test(raw) ? raw.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : raw;
-      return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), ...ll };
+      return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), source: 'landsd' as const, ...ll };
     })
     // The service also lists facilities inside places (defibrillators, lockers…): rank names that start with
     // the search words first, then other matches, then those facility entries, nearest first within each group.
@@ -71,6 +84,7 @@ async function photonSearch(q: string, near: LatLng): Promise<Place[]> {
       sub: [p.name ? street : '', p.district || p.locality || p.city].filter(Boolean).join(', '),
       lat: f.geometry.coordinates[1],
       lng: f.geometry.coordinates[0],
+      source: 'osm' as const,
     };
   });
 }
@@ -196,7 +210,7 @@ async function landsdLeg(a: LatLng, aName: string, b: LatLng, bName: string, mod
     'https://mapapi.hkmapservice.gov.hk/PedRoute/NAServer/route/solve?stops=' +
     encodeURIComponent(JSON.stringify({ features: [stop(a, aName), stop(b, bName)] })) +
     `&travelMode=${TRAVEL_MODE[mode]}&directionsLanguage=en&outSR=4326&f=json&returnZ=true&directionStyleName=NA%20Campus`;
-  const res = await fetch(url);
+  const res = await fetchWithin(url, 12000);
   if (!res.ok) throw new Error(`Pedestrian route service answered ${res.status}`);
   const j = (await res.json()) as {
     error?: unknown;
@@ -223,7 +237,17 @@ async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[],
     ...via.map((v) => ({ p: v as LatLng, name: v.title })),
     { p: to, name: nameOf(to, 'Destination') },
   ];
-  const legs = await Promise.all(stops.slice(1).map((b, i) => landsdLeg(stops[i].p, stops[i].name, b.p, b.name, mode)));
+  // One leg at a time (gentle on the service), each retried once: the service sometimes drops a request.
+  const legs: Leg[] = [];
+  for (let i = 1; i < stops.length; i++) {
+    const [a, b] = [stops[i - 1], stops[i]];
+    try {
+      legs.push(await landsdLeg(a.p, a.name, b.p, b.name, mode));
+    } catch {
+      await new Promise((r) => window.setTimeout(r, 700));
+      legs.push(await landsdLeg(a.p, a.name, b.p, b.name, mode));
+    }
+  }
   const coords = legs.flatMap((l, i) => (i === 0 ? l.coords : l.coords.slice(1)));
   const steps = legs.flatMap((l, i) =>
     l.steps
