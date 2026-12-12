@@ -178,17 +178,22 @@ export async function walkingRoute(from: Place | LatLng, to: Place | LatLng, via
   }
 }
 
-/** Lands Department 3D Pedestrian Route Search (CSDI). Includes footbridges, subways and MTR concourses. */
-async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[], mode: RouteMode): Promise<Route> {
+interface Leg {
+  distance: number;
+  duration: number;
+  coords: [number, number][];
+  steps: RouteStep[];
+}
+
+/** One leg (two stops) from the Lands Department 3D Pedestrian Route Search on CSDI. */
+async function landsdLeg(a: LatLng, aName: string, b: LatLng, bName: string, mode: RouteMode): Promise<Leg> {
   const stop = (p: LatLng, name: string) => ({
     attributes: { Name: name },
     geometry: { spatialReference: { latestWkid: 4326 }, x: p.lng, y: p.lat, z: 0 },
   });
-  const nameOf = (p: Place | LatLng, fallback: string) => ('name' in p && p.name ? p.name : fallback);
-  const stops = { features: [stop(from, nameOf(from, 'Start')), ...via.map((p) => stop(p, p.title)), stop(to, nameOf(to, 'Destination'))] };
   const url =
     'https://mapapi.hkmapservice.gov.hk/PedRoute/NAServer/route/solve?stops=' +
-    encodeURIComponent(JSON.stringify(stops)) +
+    encodeURIComponent(JSON.stringify({ features: [stop(a, aName), stop(b, bName)] })) +
     `&travelMode=${TRAVEL_MODE[mode]}&directionsLanguage=en&outSR=4326&f=json&returnZ=true&directionStyleName=NA%20Campus`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Pedestrian route service answered ${res.status}`);
@@ -200,12 +205,37 @@ async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[],
   const feat = j.routes?.features?.[0];
   const dir = j.directions?.[0];
   if (j.error || !feat || !dir) throw new Error('No pedestrian route found');
-  const coords = feat.geometry.paths.flat().map((pt) => [pt[0], pt[1]] as [number, number]);
   return {
     distance: dir.summary.totalLength, // metres
     duration: dir.summary.totalTime * 60, // the service gives minutes
-    coords,
+    coords: feat.geometry.paths.flat().map((pt) => [pt[0], pt[1]] as [number, number]),
     steps: dir.features.map((f) => ({ text: f.attributes.text, distance: f.attributes.length })),
+  };
+}
+
+/** Lands Department route, includes footbridges, subways and MTR concourses. The service takes two stops per
+ *  request, so a route via pins is asked for leg by leg (start → pin → … → destination) and joined. */
+async function landsdRoute(from: Place | LatLng, to: Place | LatLng, via: Pin[], mode: RouteMode): Promise<Route> {
+  const nameOf = (p: Place | LatLng, fallback: string) => ('name' in p && p.name ? p.name : fallback);
+  const stops: { p: LatLng; name: string }[] = [
+    { p: from, name: nameOf(from, 'Start') },
+    ...via.map((v) => ({ p: v as LatLng, name: v.title })),
+    { p: to, name: nameOf(to, 'Destination') },
+  ];
+  const legs = await Promise.all(stops.slice(1).map((b, i) => landsdLeg(stops[i].p, stops[i].name, b.p, b.name, mode)));
+  const coords = legs.flatMap((l, i) => (i === 0 ? l.coords : l.coords.slice(1)));
+  const steps = legs.flatMap((l, i) =>
+    l.steps
+      // Later legs start where the previous one arrived: drop their "Start at…" line.
+      .filter((st, si) => !(i > 0 && si === 0 && /^start at/i.test(st.text)))
+      // Arriving at a pin is a stop on the way, not the end.
+      .map((st) => (i < legs.length - 1 && /^arrive at/i.test(st.text) ? { ...st, text: `Reach pin: ${via[i].title}` } : st)),
+  );
+  return {
+    distance: legs.reduce((t, l) => t + l.distance, 0),
+    duration: legs.reduce((t, l) => t + l.duration, 0),
+    coords,
+    steps,
     pinsAlong: pinsNear(coords),
     pinsDetour: pinsOffRoute(coords),
     viaPins: via.map((p) => p.id),
