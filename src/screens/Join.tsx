@@ -43,7 +43,7 @@ export function Join() {
             <Icon name="shield" size={18} />
             <span>
               Safety mode is on for under-18s: ask a parent, guardian or teacher before you start. Your location stays on this
-              phone, and shop offers are hidden.
+              phone, and museum offers need an adult with you.
             </span>
           </div>
         ) : null}

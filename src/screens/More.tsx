@@ -56,8 +56,8 @@ export function HowItWorks() {
     { cls: '', who: 'Researcher (verified)', text: 'Picks a place on the map, finds papers in open research databases (OpenAlex, Crossref) or adds their own work, and writes a short summary in their own words.' },
     { cls: 'ai', who: 'AI', text: 'Rewrites the summary for each reading level — child, teen, adult — and writes 1–2 quick-check questions, using only facts from the summary.' },
     { cls: 'human', who: 'Reviewer (human)', text: 'Checks every version and question against the sources. Nothing is published until it is approved.' },
-    { cls: '', who: 'Walker', text: 'Collects the pin by walking past it (GPS, 30–50 m), then reads it later at their own level and answers the questions.' },
-    { cls: '', who: 'Rewards', text: 'Badges and points (plus a smaller amount for estimated steps) unlock offers that local shops set themselves.' },
+    { cls: '', who: 'Walker', text: 'Searches a destination and gets a walking route that shows the knowledge pins on the way, collects each pin by walking past it (GPS, 30–50 m), then reads it later at their own level and answers the questions.' },
+    { cls: '', who: 'Rewards', text: 'Badges and points (plus a smaller amount for estimated steps) unlock offers at museums near the pins, set by each museum.' },
   ];
   return (
     <div className="overlay">
@@ -80,8 +80,8 @@ export function HowItWorks() {
         <div className="card col">
           <strong className="small">What is real and what is demo here</strong>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
-            <li>Real: the Lands Department map, GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex, or Crossref when OpenAlex is busy).</li>
-            <li>Demo: progress is kept only on this phone; the review queue, teacher trails and shop offers have no server behind them; the AI versions were written ahead of time.</li>
+            <li>Real: the Lands Department map, place search and walking routes (OpenStreetMap), GPS collection within each pin's radius, the reading versions and questions for {PINS.length} Central pins, the research search (OpenAlex, or Crossref when OpenAlex is busy).</li>
+            <li>Demo: progress is kept only on this phone; the review queue, teacher trails and museum offers have no server behind them; the museums shown have not agreed to take part; the AI versions were written ahead of time.</li>
             <li>Steps are estimated from GPS distance; numbers are computed, not from user testing.</li>
           </ul>
         </div>

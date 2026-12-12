@@ -15,17 +15,21 @@ export const MAX_WALK_SPEED_MS = 3;
 
 export interface Offer {
   id: string;
+  /** The place that would give the offer. */
   shop: string;
   offer: string;
   limits: string;
   cost: number;
 }
 
-/** Placeholder offers: each shop sets its own offer, limits and expiry. */
+/**
+ * Museum offers. EXAMPLES ONLY: no museum has agreed to take part, and the offers are placeholders
+ * until each museum sets its own offer, limits and end date.
+ */
 export const OFFERS: Offer[] = [
-  { id: 'o1', shop: '[Café name]', offer: '[Offer set by the café]', limits: '[N] left this week · ends [date]', cost: 100 },
-  { id: 'o2', shop: '[Restaurant name]', offer: '[Offer set by the restaurant]', limits: '[N] left · ends [date]', cost: 200 },
-  { id: 'o3', shop: '[Bookshop name]', offer: '[Offer set by the shop]', limits: '[N] left · ends [date]', cost: 300 },
+  { id: 'm1', shop: 'Hong Kong Museum of Medical Sciences', offer: '[Offer to be agreed with the museum]', limits: 'Example only · not yet agreed', cost: 100 },
+  { id: 'm2', shop: 'Dr Sun Yat-sen Museum', offer: '[Offer to be agreed with the museum]', limits: 'Example only · not yet agreed', cost: 200 },
+  { id: 'm3', shop: 'Flagstaff House Museum of Tea Ware', offer: '[Offer to be agreed with the museum]', limits: 'Example only · not yet agreed', cost: 300 },
 ];
 
 /** A redemption code is valid for this long, once. */

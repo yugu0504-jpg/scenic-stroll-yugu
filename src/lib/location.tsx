@@ -24,7 +24,8 @@ interface LocationCtx {
   startGps: () => void;
   stopGps: () => void;
   teleport: (p: LatLng) => void;
-  startDemoWalk: () => void;
+  /** Walk the pretend position along `path` (default: the demo route through the pins). */
+  startDemoWalk: (path?: LatLng[]) => void;
   stopDemoWalk: () => void;
   dismissToast: (id: number) => void;
 }
@@ -120,10 +121,10 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     [checkPins, stopDemoWalk, stopGps],
   );
 
-  const startDemoWalk = useCallback(() => {
+  const startDemoWalk = useCallback((custom?: LatLng[]) => {
     stopGps();
     stopDemoWalk();
-    const path = DEMO_ROUTE.map((id) => pinById(id)!).map((p) => ({ lat: p.lat, lng: p.lng }));
+    const path = custom && custom.length > 1 ? custom : DEMO_ROUTE.map((id) => pinById(id)!).map((p) => ({ lat: p.lat, lng: p.lng }));
     let seg = 0;
     let along = 0;
     let here = path[0];
@@ -137,16 +138,18 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         stopDemoWalk();
         return;
       }
-      const a = path[seg];
-      const b = path[seg + 1];
-      const len = distanceM(a, b);
       along += DEMO_STEP_M;
-      if (along >= len) {
+      let len = distanceM(path[seg], path[seg + 1]);
+      while (along >= len && seg < path.length - 2) {
+        along -= len;
         seg += 1;
-        along = 0;
-        here = b;
+        len = distanceM(path[seg], path[seg + 1]);
+      }
+      if (along >= len) {
+        seg = path.length - 1;
+        here = path[seg];
       } else {
-        here = lerp(a, b, along / len);
+        here = lerp(path[seg], path[seg + 1], len ? along / len : 1);
       }
       setPosition(here);
       dispatch({ type: 'walked', meters: DEMO_STEP_M });

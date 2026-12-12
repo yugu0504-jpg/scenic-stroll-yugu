@@ -39,7 +39,7 @@ export function Rewards() {
         <button className="icon-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setShowing(null)} aria-label="Back to rewards">
           <Icon name="back" />
         </button>
-        <h1 style={{ fontSize: 24 }}>Show this at the till</h1>
+        <h1 style={{ fontSize: 24 }}>Show this at the ticket desk</h1>
         <strong>{offer.shop}</strong>
         <span className="muted">{offer.offer}</span>
         {left > 0 ? (
@@ -49,9 +49,9 @@ export function Rewards() {
             <span className="small muted">Single use · valid for {mm}:{ss}</span>
           </>
         ) : (
-          <div className="notice notice-amber">This code has expired. In the real app the shop's scanner would refuse it.</div>
+          <div className="notice notice-amber">This code has expired. In the real app the museum's scanner would refuse it.</div>
         )}
-        <span className="tiny muted">Demo code — no shop is taking part yet.</span>
+        <span className="tiny muted">Demo code — no museum is taking part yet.</span>
       </div>
     );
   }
@@ -98,19 +98,20 @@ export function Rewards() {
       </div>
 
       <div className="col">
-        <strong>Shop offers</strong>
+        <strong>Museum offers</strong>
         {minor ? (
           <div className="notice notice-amber">
-            <Icon name="shield" size={18} /> Shop offers are hidden in safety mode (under 18). You still collect badges and points.
+            <Icon name="shield" size={18} /> In safety mode (under 18), redeeming an offer needs a parent, guardian or teacher with you.
           </div>
-        ) : (
+        ) : null}
+        {
           <>
-            <span className="small muted">Each shop sets its own offer, how many it gives and when it ends.</span>
+            <span className="small muted">Points unlock offers at museums near the pins. Each museum would set its own offer, limits and end date. The museums below are examples only — none has agreed to take part yet.</span>
             {OFFERS.map((o) => (
               <div key={o.id} className="card col">
                 <div className="row">
                   <div className="dot" style={{ background: 'var(--amber-soft)', color: '#8a4108' }}>
-                    <Icon name="gift" />
+                    <Icon name="museum" />
                   </div>
                   <div className="col" style={{ gap: 2, flex: 1 }}>
                     <strong>{o.shop}</strong>
@@ -133,7 +134,7 @@ export function Rewards() {
               </div>
             ))}
           </>
-        )}
+        }
       </div>
 
       {state.ledger.length ? (

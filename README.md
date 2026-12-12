@@ -2,7 +2,7 @@
 
 A static, phone-first web app for the Techathon+ 2027 pitch: **open the app for the route, stay for the stories.**
 Walkers collect knowledge pins in Central Hong Kong by walking past them, read each story later at their own level,
-answer a quick check to earn a badge and points, and redeem points for offers that shops set themselves.
+answer a quick check to earn a badge and points, and redeem points for offers at museums near the pins.
 
 This replaces the earlier hackathon code in this repository (the team's original code is in
 Scenic-Stroll/scenic-stroll and in this repository's history).
@@ -12,11 +12,11 @@ Scenic-Stroll/scenic-stroll and in this repository's history).
 | Screen | What it shows |
 |---|---|
 | Join | Reading as primary / secondary / university / public; under-18 safety mode; location consent |
-| Map | Lands Department map of Central, 26 pins, GPS collection within each pin's radius (30–50 m), **Demo walk** and "Demo: I'm here" for judges who are not in Central |
+| Map | Search a place (OpenStreetMap / Photon) and get a walking route (OSRM foot) that lists the knowledge pins on the way; Lands Department map of Central, 26 pins, category filters, GPS collection within each pin's radius (30–50 m), **Demo walk** and "Demo: I'm here" for judges who are not in Central |
 | Collection | To finish / Finished / All pins |
 | Story | Child, teen and adult versions, sources, labels (expert summary / AI-written for review / sample) |
 | Quick check | 1–2 questions; pass → badge + points; retry with no penalty |
-| Rewards | Points (badges + estimated steps, capped per day), badges, shop offers with a single-use QR code |
+| Rewards | Points (badges + estimated steps, capped per day), badges, museum offers (examples, not agreed) with a single-use QR code |
 | More | How it works (AI in the system), add a pin as a researcher (live OpenAlex search), review queue, course-mode pin trails with a share QR, settings |
 
 Everything runs in the browser. Progress is kept on the phone (localStorage); there is no server or account.
