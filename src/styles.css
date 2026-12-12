@@ -245,3 +245,10 @@ body:has(.walk-bar) .toasts { bottom: calc(var(--tabbar) + env(safe-area-inset-b
 .pin-chip.got .pin-num { background: var(--blue); }
 .pin-chip.next { border-color: var(--amber); font-weight: 600; }
 .pin-chip.missed { opacity: 0.55; }
+.route-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.route-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 2px solid var(--soft);
+  background: #fff; border-radius: 12px; padding: 8px 10px; cursor: pointer; color: var(--ink); font: inherit;
+}
+.route-opt[aria-checked="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.route-opt:disabled { cursor: default; opacity: 0.6; }

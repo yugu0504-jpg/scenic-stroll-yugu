@@ -57,6 +57,8 @@ export interface Route {
   pinsAlong: number[];
   /** Pins within 60 m of the route but outside their radius: a short detour. */
   pinsDetour: number[];
+  /** Pins the route was asked to pass through, in order (empty for the fastest route). */
+  viaPins: number[];
 }
 
 function stepText(s: { maneuver: { type: string; modifier?: string }; name: string }): string {
@@ -107,9 +109,10 @@ export function pinsOffRoute(coords: [number, number][], pins: Pin[] = PINS): nu
   return pins.filter((p) => { const d = distanceToLine(p, coords); return d > p.radius && d <= 60; }).map((p) => p.id);
 }
 
-/** A walking route from OSRM's public foot profile (routing.openstreetmap.de). */
-export async function walkingRoute(from: LatLng, to: LatLng): Promise<Route> {
-  const url = `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
+/** A walking route from OSRM's public foot profile (routing.openstreetmap.de), optionally through pins in order. */
+export async function walkingRoute(from: LatLng, to: LatLng, via: Pin[] = []): Promise<Route> {
+  const points = [from, ...via, to].map((p) => `${p.lng},${p.lat}`).join(';');
+  const url = `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${points}?overview=full&geometries=geojson&steps=true`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Route service answered ${res.status}`);
   const j = (await res.json()) as {
@@ -128,9 +131,18 @@ export async function walkingRoute(from: LatLng, to: LatLng): Promise<Route> {
     distance: r.distance,
     duration: r.duration,
     coords,
-    steps: r.legs.flatMap((l) => l.steps).map((s) => ({ text: stepText(s), distance: s.distance })),
+    // Each leg ends with an "arrive" step; for legs that end at a pin, name the pin instead.
+    steps: r.legs.flatMap((l, li) =>
+      l.steps
+        .filter((s, si) => !(li > 0 && si === 0 && s.maneuver.type === 'depart'))
+        .map((s) => ({
+          text: s.maneuver.type === 'arrive' && li < via.length ? `Reach pin: ${via[li].title}` : stepText(s),
+          distance: s.distance,
+        })),
+    ),
     pinsAlong: pinsNear(coords),
     pinsDetour: pinsOffRoute(coords),
+    viaPins: via.map((p) => p.id),
   };
 }
 

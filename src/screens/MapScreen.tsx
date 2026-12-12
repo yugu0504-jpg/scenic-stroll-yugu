@@ -21,7 +21,18 @@ const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 type Panel =
   | { kind: 'none' }
   | { kind: 'place'; place: Place }
-  | { kind: 'route'; from: Place; to: Place; route: Route | null; error: string | null; showSteps: boolean };
+  | {
+      kind: 'route';
+      from: Place;
+      to: Place;
+      /** The route shown and walked: the fastest one or the one via nearby pins. */
+      route: Route | null;
+      fastest: Route | null;
+      /** The route through the nearby (detour) pins, while loading, or if it failed. */
+      viaPins: Route | 'loading' | 'error' | null;
+      error: string | null;
+      showSteps: boolean;
+    };
 
 const placeOfPin = (id: number): Place => {
   const p = pinById(id)!;
@@ -257,13 +268,29 @@ export function MapScreen() {
     loc.position ? { name: loc.source === 'demo' ? 'Demo position' : 'Your location', sub: '', lat: loc.position.lat, lng: loc.position.lng } : null;
 
   const planRoute = async (from: Place, to: Place) => {
-    setPanel({ kind: 'route', from, to, route: null, error: null, showSteps: false });
+    const base = { kind: 'route' as const, from, to, error: null, showSteps: false };
+    setPanel({ ...base, route: null, fastest: null, viaPins: null });
+    let fastest: Route;
     try {
-      const route = await walkingRoute(from, to);
-      setPanel({ kind: 'route', from, to, route, error: null, showSteps: false });
+      fastest = await walkingRoute(from, to);
     } catch {
-      setPanel({ kind: 'route', from, to, route: null, error: 'Could not get a walking route just now. Check the connection and try again.', showSteps: false });
+      setPanel({ ...base, route: null, fastest: null, viaPins: null, error: 'Could not get a walking route just now. Check the connection and try again.' });
+      return;
     }
+    const detour = fastest.pinsDetour;
+    setPanel({ ...base, route: fastest, fastest, viaPins: detour.length ? 'loading' : null });
+    if (!detour.length) return;
+    // Visit the nearby pins in the order they come along the fastest route.
+    const path = fastest.coords.map(([lng, lat]) => ({ lat, lng }));
+    const via = detour.map((id) => pinById(id)!).sort((a, b) => distanceAlong(path, a) - distanceAlong(path, b));
+    let viaRoute: Route | 'error';
+    try {
+      viaRoute = await walkingRoute(from, to, via);
+    } catch {
+      viaRoute = 'error';
+    }
+    // Only update if the person is still looking at this route.
+    setPanel((p) => (p.kind === 'route' && p.fastest === fastest ? { ...p, viaPins: viaRoute } : p));
   };
 
   const choose = (p: Place) => {
@@ -473,6 +500,15 @@ export function MapScreen() {
           {panel.error ? <div className="notice notice-amber">{panel.error}</div> : null}
           {panel.route ? (
             <>
+              {panel.viaPins && panel.fastest ? (
+                <RouteChoice
+                  fastest={panel.fastest}
+                  viaPins={panel.viaPins}
+                  chosen={panel.route === panel.fastest ? 'fastest' : 'via'}
+                  onChoose={(r) => setPanel({ ...panel, route: r })}
+                  fmtTime={fmtTime}
+                />
+              ) : null}
               {panel.route.pinsAlong.length ? (
                 <div className="col" style={{ gap: 6 }}>
                   <span className="small">
@@ -754,6 +790,51 @@ function RoutePinsBanner({ walk, route, collected }: { walk: Walk; route: Route;
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Fastest route or the route through nearby pins, with the extra time it costs. */
+function RouteChoice({
+  fastest,
+  viaPins,
+  chosen,
+  onChoose,
+  fmtTime,
+}: {
+  fastest: Route;
+  viaPins: Route | 'loading' | 'error';
+  chosen: 'fastest' | 'via';
+  onChoose: (r: Route) => void;
+  fmtTime: (s: number) => string;
+}) {
+  const via = typeof viaPins === 'object' ? viaPins : null;
+  const extraPins = via ? via.pinsAlong.filter((id) => !fastest.pinsAlong.includes(id)).length : fastest.pinsDetour.length;
+  const extraMin = via ? Math.max(0, Math.round((via.duration - fastest.duration) / 60)) : null;
+  return (
+    <div className="route-choice" role="radiogroup" aria-label="Route options">
+      <button role="radio" aria-checked={chosen === 'fastest'} className="route-opt" onClick={() => onChoose(fastest)}>
+        <b>Fastest</b>
+        <span className="tiny">
+          {fmtTime(fastest.duration)} · {fastest.pinsAlong.length} pin{fastest.pinsAlong.length === 1 ? '' : 's'}
+        </span>
+      </button>
+      <button
+        role="radio"
+        aria-checked={chosen === 'via'}
+        className="route-opt"
+        disabled={!via}
+        onClick={() => via && onChoose(via)}
+      >
+        <b>Via nearby pins</b>
+        <span className="tiny">
+          {viaPins === 'loading'
+            ? 'Planning…'
+            : viaPins === 'error'
+              ? 'Not available right now'
+              : `${fmtTime(via!.duration)} · ${via!.pinsAlong.length} pins · +${extraMin} min for ${extraPins} more`}
+        </span>
+      </button>
     </div>
   );
 }
