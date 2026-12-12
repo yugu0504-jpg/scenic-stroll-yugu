@@ -33,7 +33,9 @@ async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
   const places = j
     .map((r) => {
       const ll = hk1980ToWgs84(r.x, r.y);
-      const name = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
+      const raw = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
+      // Some entries are in capitals ("MAN MO TEMPLE"); show them in title case.
+      const name = raw === raw.toUpperCase() && /[A-Z]{3}/.test(raw) ? raw.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : raw;
       return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), ...ll };
     })
     // The service also lists facilities inside places (defibrillators, lockers…): rank names that start with
