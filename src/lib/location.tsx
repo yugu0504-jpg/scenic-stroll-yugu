@@ -14,8 +14,20 @@ export interface Toast {
   pinId: number;
 }
 
+/** A demo walk in progress (or just finished): the path, its length and how far along we are. */
+export interface Walk {
+  kind: 'route' | 'tour';
+  path: LatLng[];
+  total: number;
+  done: number;
+  finished: boolean;
+}
+
 interface LocationCtx {
   position: LatLng | null;
+  /** Direction of travel in degrees from north, when known. */
+  heading: number | null;
+  walk: Walk | null;
   accuracy: number | null;
   source: 'gps' | 'demo' | null;
   error: string | null;
@@ -27,6 +39,8 @@ interface LocationCtx {
   /** Walk the pretend position along `path` (default: the demo route through the pins). */
   startDemoWalk: (path?: LatLng[]) => void;
   stopDemoWalk: () => void;
+  /** Stop the demo walk and remove its progress line. */
+  clearWalk: () => void;
   dismissToast: (id: number) => void;
 }
 
@@ -35,6 +49,8 @@ const Ctx = createContext<LocationCtx | null>(null);
 export function LocationProvider({ children }: { children: ReactNode }) {
   const { state, dispatch } = useStore();
   const [position, setPosition] = useState<LatLng | null>(null);
+  const [heading, setHeading] = useState<number | null>(null);
+  const [walk, setWalk] = useState<Walk | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [source, setSource] = useState<'gps' | 'demo' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +98,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     }
     stopGps();
     setError(null);
+    setWalk(null);
+    setHeading(null);
     setSource('gps');
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -92,6 +110,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         const prev = lastFix.current;
         if (prev) {
           const d = distanceM(prev.p, p);
+          if (d >= 3) setHeading(pos.coords.heading ?? bearing(prev.p, p));
           const dt = (pos.timestamp - prev.t) / 1000;
           if (d >= 3 && dt > 0 && d / dt <= MAX_WALK_SPEED_MS) dispatch({ type: 'walked', meters: d });
         }
@@ -115,6 +134,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       stopDemoWalk();
       setSource('demo');
       setAccuracy(null);
+      setWalk(null);
+      setHeading(null);
       setPosition(p);
       checkPins(p);
     },
@@ -124,13 +145,19 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const startDemoWalk = useCallback((custom?: LatLng[]) => {
     stopGps();
     stopDemoWalk();
-    const path = custom && custom.length > 1 ? custom : DEMO_ROUTE.map((id) => pinById(id)!).map((p) => ({ lat: p.lat, lng: p.lng }));
+    const isRoute = !!custom && custom.length > 1;
+    const path = isRoute ? custom! : DEMO_ROUTE.map((id) => pinById(id)!).map((p) => ({ lat: p.lat, lng: p.lng }));
+    let total = 0;
+    for (let i = 1; i < path.length; i++) total += distanceM(path[i - 1], path[i]);
     let seg = 0;
     let along = 0;
+    let done = 0;
     let here = path[0];
     setSource('demo');
     setAccuracy(null);
     setPosition(here);
+    setHeading(path.length > 1 ? bearing(path[0], path[1]) : null);
+    setWalk({ kind: isRoute ? 'route' : 'tour', path, total, done: 0, finished: false });
     checkPins(here);
     setDemoWalking(true);
     demoTimer.current = window.setInterval(() => {
@@ -145,17 +172,26 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         seg += 1;
         len = distanceM(path[seg], path[seg + 1]);
       }
-      if (along >= len) {
+      const last = along >= len;
+      if (last) {
         seg = path.length - 1;
         here = path[seg];
       } else {
         here = lerp(path[seg], path[seg + 1], len ? along / len : 1);
+        if (len > 0.5) setHeading(bearing(path[seg], path[seg + 1]));
       }
+      done = last ? total : Math.min(total, done + DEMO_STEP_M);
       setPosition(here);
+      setWalk((w) => (w ? { ...w, done, finished: last } : w));
       dispatch({ type: 'walked', meters: DEMO_STEP_M });
       checkPins(here);
     }, DEMO_TICK_MS);
   }, [checkPins, dispatch, stopDemoWalk, stopGps]);
+
+  const clearWalk = useCallback(() => {
+    stopDemoWalk();
+    setWalk(null);
+  }, [stopDemoWalk]);
 
   useEffect(() => () => {
     stopGps();
@@ -166,11 +202,33 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ position, accuracy, source, error, demoWalking, toasts, startGps, stopGps, teleport, startDemoWalk, stopDemoWalk, dismissToast }}
+      value={{ position, heading, walk, clearWalk, accuracy, source, error, demoWalking, toasts, startGps, stopGps, teleport, startDemoWalk, stopDemoWalk, dismissToast }}
     >
       {children}
     </Ctx.Provider>
   );
+}
+
+/** Compass bearing from a to b, in degrees. */
+export function bearing(a: LatLng, b: LatLng): number {
+  const r = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return ((Math.atan2(y, x) / r) + 360) % 360;
+}
+
+/** Split a walked path at `done` metres: the part behind the walker and the part ahead. */
+export function splitPath(path: LatLng[], done: number): { behind: LatLng[]; ahead: LatLng[] } {
+  let acc = 0;
+  for (let i = 1; i < path.length; i++) {
+    const len = distanceM(path[i - 1], path[i]);
+    if (acc + len >= done) {
+      const here = lerp(path[i - 1], path[i], len ? (done - acc) / len : 1);
+      return { behind: [...path.slice(0, i), here], ahead: [here, ...path.slice(i)] };
+    }
+    acc += len;
+  }
+  return { behind: path, ahead: [] };
 }
 
 export function useLocation() {

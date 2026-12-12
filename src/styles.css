@@ -141,8 +141,6 @@ h1, h2, h3 { font-family: 'Space Grotesk', Inter, sans-serif; margin: 0; }
 .pin-marker.finished { background: var(--green); }
 .pin-marker.selected { outline: 3px solid var(--ink); }
 .pin-marker.trail { width: 34px; height: 34px; font-size: 13px; }
-.me-marker { width: 18px; height: 18px; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(29, 78, 216, 0.2); }
-.me-marker.demo { background: #7c3aed; box-shadow: 0 0 0 6px rgba(124, 58, 237, 0.2); }
 .sheet {
   position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 6; background: var(--card); border-radius: 18px;
   padding: 14px 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 10px;
@@ -207,3 +205,26 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 .linkish { border: 0; background: none; color: var(--green); font-weight: 600; cursor: pointer; padding: 4px 0; min-height: 32px; }
 .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; }
 .dest-marker { cursor: default; }
+
+/* My-location marker: dot, soft pulse, and a cone showing the walking direction. Blue = GPS, purple = demo. */
+.me-marker { --me: #1d4ed8; --me-soft: rgba(29, 78, 216, 0.22); width: 64px; height: 64px; position: relative; pointer-events: none; }
+.me-marker.demo { --me: #7c3aed; --me-soft: rgba(124, 58, 237, 0.24); }
+.me-dot { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--me); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35); }
+.me-pulse { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--me-soft); animation: me-pulse 2s ease-out infinite; }
+.me-cone { position: absolute; left: 50%; top: 2px; width: 0; height: 0; margin-left: -17px; border-left: 17px solid transparent; border-right: 17px solid transparent; border-bottom: 30px solid var(--me-soft); display: none; }
+.me-marker.has-heading .me-cone { display: block; }
+@keyframes me-pulse { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .me-pulse { animation: none; transform: scale(1.8); } }
+
+/* Demo-walk navigation chrome. */
+.walk-banner {
+  position: absolute; left: 12px; right: 12px; top: 12px; z-index: 6; display: flex; gap: 12px; align-items: center;
+  background: #1f2937; color: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.walk-banner b { font-size: 16px; line-height: 1.25; }
+.walk-banner .small { color: rgba(255, 255, 255, 0.8); }
+.walk-bar { gap: 8px; }
+.walk-progress { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+.walk-progress span { display: block; height: 100%; background: #7c3aed; border-radius: 999px; transition: width 0.12s linear; }
+/* During a demo walk the bottom bar is busy, so pin pop-ups sit under the top banner instead. */
+body:has(.walk-bar) .toasts { top: 118px; bottom: auto; right: 10px; }

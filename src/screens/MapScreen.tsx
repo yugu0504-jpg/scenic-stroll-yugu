@@ -4,8 +4,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PINS, pinById } from '../data';
-import { CENTRAL, distanceM, formatDistance } from '../lib/geo';
-import { useLocation } from '../lib/location';
+import { DEMO_ROUTE } from '../lib/location';
+import { CENTRAL, distanceM, formatDistance, type LatLng } from '../lib/geo';
+import { splitPath, useLocation, type Walk } from '../lib/location';
 import { MAP_STYLE } from '../lib/mapStyle';
 import { useNav } from '../lib/nav';
 import { CENTRAL_STATION, searchPlaces, walkingRoute, type Place, type Route } from '../lib/routing';
@@ -62,6 +63,9 @@ export function MapScreen() {
       m.addSource('route', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#ffffff', 'line-width': 9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
       m.addLayer({ id: 'route-line', type: 'line', source: 'route', paint: { 'line-color': '#1D4ED8', 'line-width': 5 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+      m.addSource('walk', { type: 'geojson', data: EMPTY });
+      m.addLayer({ id: 'walk-ahead', type: 'line', source: 'walk', filter: ['==', ['get', 'part'], 'ahead'], paint: { 'line-color': '#7C3AED', 'line-width': 4, 'line-dasharray': [1.5, 1.2], 'line-opacity': 0.8 }, layout: { 'line-cap': 'round' } });
+      m.addLayer({ id: 'walk-behind', type: 'line', source: 'walk', filter: ['==', ['get', 'part'], 'behind'], paint: { 'line-color': '#9CA3AF', 'line-width': 6 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
       m.addSource('trail', { type: 'geojson', data: EMPTY });
       m.addLayer({ id: 'trail-line', type: 'line', source: 'trail', paint: { 'line-color': '#7C3AED', 'line-width': 4, 'line-dasharray': [2, 1.5], 'line-opacity': 0.85 } });
       setReady(true);
@@ -109,7 +113,11 @@ export function MapScreen() {
       const finished = !!state.finished[id];
       const collected = !!state.collected[id];
       const order = trailIndex.get(id);
-      el.className = ['pin-marker', finished ? 'finished' : collected ? 'collected' : '', selectedPin === id ? 'selected' : '', order ? 'trail' : ''].join(' ');
+      // Toggle our classes only: replacing className would drop MapLibre's own marker classes, which position the marker.
+      el.classList.toggle('finished', finished);
+      el.classList.toggle('collected', collected && !finished);
+      el.classList.toggle('selected', selectedPin === id);
+      el.classList.toggle('trail', !!order);
       el.textContent = order ? String(order) : finished ? '✓' : '';
       const dim = (category !== 'All' && pin.category !== category) || (!!nav.activeTrail && !order) || (!!routePins && !routePins.has(id));
       el.style.opacity = dim ? '0.35' : '1';
@@ -174,7 +182,7 @@ export function MapScreen() {
     nav.showPinOnMap(null);
   }, [nav, nav.focusPin]);
 
-  // "You are here".
+  // "You are here": a dot with a direction cone, like a phone map. Purple when it is the demo position.
   useEffect(() => {
     const m = map.current;
     if (!m) return;
@@ -185,13 +193,42 @@ export function MapScreen() {
     }
     let marker = me.current;
     if (!marker) {
-      marker = new Marker({ element: document.createElement('div') }).setLngLat([loc.position.lng, loc.position.lat]).addTo(m);
+      const el = document.createElement('div');
+      el.className = 'me-marker';
+      el.setAttribute('aria-label', 'My location');
+      el.innerHTML = '<span class="me-cone"></span><span class="me-pulse"></span><span class="me-dot"></span>';
+      marker = new Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([loc.position.lng, loc.position.lat]).addTo(m);
       me.current = marker;
     }
-    marker.getElement().className = `me-marker ${loc.source === 'demo' ? 'demo' : ''}`;
+    const el = marker.getElement();
+    el.classList.toggle('demo', loc.source === 'demo');
+    el.classList.toggle('has-heading', loc.heading !== null);
+    el.style.zIndex = '4';
+    marker.setRotation(loc.heading ?? 0);
     marker.setLngLat([loc.position.lng, loc.position.lat]);
-    if (loc.demoWalking) m.easeTo({ center: [loc.position.lng, loc.position.lat], duration: 100 });
-  }, [loc.position, loc.source, loc.demoWalking]);
+    if (loc.demoWalking) m.easeTo({ center: [loc.position.lng, loc.position.lat], duration: 100, offset: [0, -60] });
+  }, [loc.position, loc.source, loc.demoWalking, loc.heading]);
+
+  // Walked part (grey) and the part still ahead (dashed, for the pin tour; a planned route is already drawn in blue).
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const w = loc.walk;
+    const src = map.current.getSource('walk') as GeoJSONSource | undefined;
+    if (!w) {
+      src?.setData(EMPTY);
+      return;
+    }
+    const { behind, ahead } = splitPath(w.path, w.done);
+    const line = (part: string, pts: LatLng[]) => ({
+      type: 'Feature' as const,
+      properties: { part },
+      geometry: { type: 'LineString' as const, coordinates: pts.map((p) => [p.lng, p.lat]) },
+    });
+    const features = [];
+    if (behind.length > 1) features.push(line('behind', behind));
+    if (w.kind === 'tour' && ahead.length > 1) features.push(line('ahead', ahead));
+    src?.setData({ type: 'FeatureCollection', features });
+  }, [ready, loc.walk]);
 
   // Search when the person stops typing.
   useEffect(() => {
@@ -251,11 +288,17 @@ export function MapScreen() {
   const collectedCount = Object.keys(state.collected).length;
   const here = myPlace();
 
+  const w = loc.walk;
+  const routeWalk = w?.kind === 'route' && panel.kind === 'route' && panel.route ? panel.route : null;
+  const walkView = !!w && (w.kind === 'tour' ? panel.kind === 'none' : !!routeWalk);
+
   return (
     <>
       <div ref={box} className="map" role="region" aria-label="Map of Central" />
 
-      <div className="map-top">
+      {walkView && w ? <WalkBanner walk={w} route={routeWalk} position={loc.position} collected={state.collected} /> : null}
+
+      <div className="map-top" style={walkView ? { display: 'none' } : undefined}>
         <div className="searchbar" role="search">
           <Icon name="search" size={18} />
           <label className="sr-only" htmlFor="map-search">
@@ -347,7 +390,20 @@ export function MapScreen() {
         )}
       </div>
 
-      {panel.kind === 'none' ? (
+      {walkView && w ? (
+        <WalkBar
+          walk={w}
+          route={routeWalk}
+          collected={state.collected}
+          onClose={() => {
+            loc.clearWalk();
+            if (w.kind === 'route') setPanel({ kind: 'none' });
+          }}
+          onRecenter={() => loc.position && map.current?.flyTo({ center: [loc.position.lng, loc.position.lat], zoom: 17 })}
+        />
+      ) : null}
+
+      {panel.kind === 'none' && !walkView ? (
         <div className="map-fabs">
           {loc.demoWalking ? (
             <button className="fab fab-wide" onClick={loc.stopDemoWalk}>
@@ -374,7 +430,7 @@ export function MapScreen() {
         />
       ) : null}
 
-      {panel.kind === 'route' ? (
+      {panel.kind === 'route' && !walkView ? (
         <div className="sheet route-sheet" role="dialog" aria-label={`Walking route to ${panel.to.name}`}>
           <div className="row spread" style={{ alignItems: 'flex-start' }}>
             {panel.route ? (
@@ -523,6 +579,115 @@ function PlaceSheet({ place, distance, onClose, onDirections }: { place: Place; 
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+const WALK_SPEED_MS = 1.3; // typical walking pace, about 4.7 km/h; used only for the demo pin tour
+
+/** Pins this walk is meant to pass: the pins along a planned route, or the demo tour's pins. */
+function walkPins(route: Route | null): number[] {
+  return route ? route.pinsAlong : DEMO_ROUTE;
+}
+
+/** Top banner during a demo walk: the next turn (route) or the next pin to collect (tour). */
+function WalkBanner({ walk, route, position, collected }: { walk: Walk; route: Route | null; position: LatLng | null; collected: Record<number, number> }) {
+  let title = '';
+  let sub = '';
+  if (walk.finished) {
+    title = route ? 'You have arrived' : 'Demo tour finished';
+    sub = 'Read the pins you collected when you have stopped walking.';
+  } else if (route) {
+    // OSRM gives each step's length, starting at its turn; find the step we are on and show the next turn.
+    let acc = 0;
+    let i = 0;
+    for (; i < route.steps.length; i++) {
+      if (acc + route.steps[i].distance > walk.done) break;
+      acc += route.steps[i].distance;
+    }
+    const next = route.steps[i + 1];
+    const toNext = Math.max(0, acc + (route.steps[i]?.distance ?? 0) - walk.done);
+    title = next ? next.text : 'Arrive at your destination';
+    sub = `in ${formatDistance(toNext)}`;
+  } else {
+    const nextId = walkPins(null).find((id) => !collected[id]);
+    const pin = nextId ? pinById(nextId) : undefined;
+    title = pin ? `Next pin: ${pin.title}` : 'All tour pins collected';
+    sub = pin && position ? `${formatDistance(distanceM(position, pin))} away · straight-line demo path` : '';
+  }
+  return (
+    <div className="walk-banner" role="status" aria-live="polite">
+      <Icon name={walk.finished ? 'check' : route ? 'route' : 'walk'} size={22} />
+      <div className="col" style={{ gap: 1, minWidth: 0 }}>
+        <b>{title}</b>
+        {sub ? <span className="small">{sub}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Bottom bar during a demo walk: progress, distance and time left, pins collected. */
+function WalkBar({
+  walk,
+  route,
+  collected,
+  onClose,
+  onRecenter,
+}: {
+  walk: Walk;
+  route: Route | null;
+  collected: Record<number, number>;
+  onClose: () => void;
+  onRecenter: () => void;
+}) {
+  const frac = walk.total > 0 ? Math.min(1, walk.done / walk.total) : 1;
+  const left = Math.max(0, walk.total - walk.done);
+  const secsLeft = route ? route.duration * (1 - frac) : left / WALK_SPEED_MS;
+  const pins = walkPins(route);
+  const got = pins.filter((id) => collected[id]).length;
+  return (
+    <div className="sheet walk-bar" role="region" aria-label="Walk progress">
+      <div className="row spread">
+        <div className="col" style={{ gap: 2 }}>
+          <strong style={{ fontSize: 20, fontFamily: 'Space Grotesk' }}>
+            {walk.finished ? 'Arrived' : `${Math.max(1, Math.round(secsLeft / 60))} min`}{' '}
+            <span className="muted" style={{ fontSize: 14, fontFamily: 'Inter' }}>
+              · {walk.finished ? formatDistance(walk.total) + ' walked' : `${formatDistance(left)} left`}
+            </span>
+          </strong>
+          <span className="tiny muted">
+            {route ? 'Demo walk along the route' : 'Demo pin tour'} · {pins.length ? `${got} of ${pins.length} pins collected` : 'no pins on this route'}
+          </span>
+        </div>
+        <button className="icon-btn" style={{ width: 40, height: 40 }} onClick={onRecenter} aria-label="Centre on my location">
+          <Icon name="locate" size={18} />
+        </button>
+      </div>
+      <div
+        className="walk-progress"
+        role="progressbar"
+        aria-label="Walk completed"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(frac * 100)}
+      >
+        <span style={{ width: `${frac * 100}%` }} />
+      </div>
+      <div className="row spread tiny muted">
+        <span>
+          {formatDistance(walk.done)} of {formatDistance(walk.total)} · {Math.round(frac * 100)}%
+        </span>
+        <span>Purple dot = demo position</span>
+      </div>
+      {walk.finished ? (
+        <button className="btn btn-primary btn-sm" onClick={onClose}>
+          Done
+        </button>
+      ) : (
+        <button className="btn btn-soft btn-sm" onClick={onClose}>
+          <Icon name="stop" size={16} /> End demo walk
+        </button>
+      )}
     </div>
   );
 }
