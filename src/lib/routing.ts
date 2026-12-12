@@ -37,36 +37,21 @@ export function hk1980ToWgs84(x: number, y: number): LatLng {
   return { lat, lng };
 }
 
-/** Places from the Lands Department Location Search API (addresses, buildings, places, facilities). */
-async function landsdSearch(q: string, near: LatLng): Promise<Place[]> {
+/** Places from the Lands Department Location Search API, exactly as the service returns them: same order and
+ *  names, nothing filtered, merged or re-ranked. Only the coordinates are converted (HK1980 grid → latitude/longitude). */
+async function landsdSearch(q: string): Promise<Place[]> {
   const res = await fetchWithin(`https://www.map.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, 6000);
   if (!res.ok) throw new Error(`Location search answered ${res.status}`);
   const j = (await res.json()) as { nameEN?: string; addressEN?: string; districtEN?: string; nameZH?: string; x: number; y: number }[];
-  const needle = q.trim().toLowerCase();
-  const places = j
-    .map((r) => {
-      const ll = hk1980ToWgs84(r.x, r.y);
-      const raw = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
-      // Some entries are in capitals ("MAN MO TEMPLE"); show them in title case.
-      const name = raw === raw.toUpperCase() && /[A-Z]{3}/.test(raw) ? raw.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : raw;
-      return { name, sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '), source: 'landsd' as const, ...ll };
-    })
-    // Order: the place itself, then its MTR exits (A, B, C, D1…), then other places, then utility points
-    // (defibrillators, Wi-Fi spots, post boxes…), which the service lists for almost every search.
-    .map((p) => {
-      const n = p.name.toLowerCase();
-      const exit = p.name.match(/^(.*?)-([A-Z]\d*) Access$/);
-      const utility = /defibrillator|wi-?fi|posting box|recycling|access points|locker|hotspot/i.test(p.name);
-      const rank = utility ? 4 : exit ? 2 : n === needle || n.startsWith(needle) || n.endsWith(needle) ? 0 : n.includes(needle) ? 1 : 3;
-      const shown = exit ? { ...p, name: `${exit[1]} · Exit ${exit[2]}` } : p;
-      return { p: shown, rank, key: exit ? exit[2][0] + exit[2].slice(1).padStart(2, '0') : '', len: p.name.length, d: distanceM(near, p) };
-    })
-    .sort((a, b) => a.rank - b.rank || (a.rank === 2 ? a.key.localeCompare(b.key) : a.len - b.len || a.d - b.d))
-    .map((x) => x.p);
-  // One result per name and spot.
-  const out: Place[] = [];
-  for (const p of places) if (!out.some((o) => o.name === p.name && distanceM(o, p) < 80)) out.push(p);
-  return out.slice(0, 20);
+  return j.map((r) => {
+    const name = r.nameEN || r.addressEN || r.nameZH || 'Unnamed place';
+    return {
+      name,
+      sub: [r.addressEN && r.addressEN !== name ? r.addressEN : '', r.districtEN].filter(Boolean).join(', '),
+      source: 'landsd' as const,
+      ...hk1980ToWgs84(r.x, r.y),
+    };
+  });
 }
 
 /** Fallback search: Photon (komoot), limited to Hong Kong. */
@@ -98,7 +83,7 @@ export async function searchPlaces(q: string, near: LatLng): Promise<Place[]> {
     .map((p) => ({ name: p.title, sub: `Knowledge pin · ${p.category}`, lat: p.lat, lng: p.lng, pinId: p.id }));
   let remote: Place[] = [];
   try {
-    remote = await landsdSearch(q, near);
+    remote = await landsdSearch(q);
   } catch {
     try {
       remote = await photonSearch(q, near);
@@ -106,8 +91,7 @@ export async function searchPlaces(q: string, near: LatLng): Promise<Place[]> {
       /* offline or busy: pins still match */
     }
   }
-  // Drop remote places sitting on top of a pin already listed.
-  remote = remote.filter((r) => !local.some((l) => distanceM(l, r) < 40));
+  // Matching knowledge pins first, then the search service's results unchanged.
   return [...local, ...remote];
 }
 
