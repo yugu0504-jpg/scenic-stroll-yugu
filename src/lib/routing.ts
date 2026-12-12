@@ -204,7 +204,9 @@ interface Leg {
 async function landsdLeg(a: LatLng, aName: string, b: LatLng, bName: string, mode: RouteMode): Promise<Leg> {
   const stop = (p: LatLng, name: string) => ({
     attributes: { Name: name },
-    geometry: { spatialReference: { latestWkid: 4326 }, x: p.lng, y: p.lat, z: 0 },
+    // No height (z): the service then snaps the stop to the nearest walkway at any level. With z = 0, a pin on a
+    // raised walkway (e.g. the Mid-Levels Escalator) cannot be placed and the request fails.
+    geometry: { spatialReference: { latestWkid: 4326 }, x: p.lng, y: p.lat },
   });
   const url =
     'https://mapapi.hkmapservice.gov.hk/PedRoute/NAServer/route/solve?stops=' +
